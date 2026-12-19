@@ -72,6 +72,9 @@ Declare an additive catalog and selectors:
 ```yaml
 # atdd-pi.yaml, optional
 schema: pi-atdd/config/v2
+# Optional: enables coach.workflow.lifecycle when a durable atdd-flow root is configured.
+workflow:
+  root: .atdd-flow
 extraSources:
   - id: my-project
     kind: extension
@@ -82,6 +85,8 @@ extraSelectors:
 ```
 
 Use `npm run atdd -- digest --source extra --kind extension` in a development checkout to compute the hash. Define `extra-selectors.yaml` with `schema: pi-atdd/selectors/v1` and `selectors: [ ... ]`. IDs must be unique; no supplied custom source can overwrite an existing bundled convention. A source hash change requires deliberate revalidation.
+
+`workflow.root` is the explicit workflow-profile fact: a non-empty string enables the bundled `integration-coordinator` selector. When absent or malformed, lifecycle guidance is inactive; task wording and the unrelated structure `profile:` do not imply a workflow profile. The value names the configured atdd-flow coordination root.
 
 `sources:` and `selectors:` remain supported for explicit testing/migration overrides, but are not needed for normal installation. New package-wide conventions should be added as reviewed, versioned YAML and tested for graph references and applicability.
 

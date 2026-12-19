@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createHash } from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -141,6 +141,7 @@ test("N-004 the activation probe delivers the same rules (by alias) as v0.2.0", 
   const before = JSON.parse(readFileSync(join(ROOT, "tests/fixtures/activation-probe-v0.2.0.json"), "utf8"));
   const cwd = mkdtempSync(join(tmpdir(), "pi-atdd-probe-"));
   try {
+    writeFileSync(join(cwd, "atdd-pi.yaml"), "schema: pi-atdd/config/v2\nworkflow:\n  root: .atdd-flow\n");
     // PLT-96 adds the tracker rules at task start. Parity is exact except for those additions, which are listed
     // here by scenario (not filtered by prefix), so any other new tracker activation still fails this test.
     // "set up a jujutsu worktree for the integration branch" matches the `branch` term: a branch setup is tracked work.

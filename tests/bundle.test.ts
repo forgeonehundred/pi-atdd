@@ -39,9 +39,33 @@ test("bundled canonical Bun and Flow snapshots resolve offline without consumer 
     assert.ok(review.matchingIds.includes("reviewer.reconciliation.behavioral"));
     assert.ok(review.matchingIds.includes("reviewer.inspectability.owner"));
     const workflow = resolveContext(catalog, selectors, "Jujutsu integration branch", [], "task");
-    assert.ok(workflow.matchingIds.includes("coach.workflow.lifecycle"));
+    assert.ok(!workflow.matchingIds.includes("coach.workflow.lifecycle"),
+      "the lifecycle rule requires an explicit workflow profile declaration");
     const unmatched = resolveContext(catalog, selectors, "unrecognized-opaque-task", [], "task");
     assert.equal(unmatched.status, "unresolved");
+  } finally { rmSync(cwd, { recursive: true, force: true }); }
+});
+
+test("TOO-1 workflow lifecycle selector is gated by an explicit workflow root", () => {
+  const cwd = mkdtempSync(join(tmpdir(), "pi-atdd-workflow-profile-"));
+  try {
+    const configPath = join(cwd, "atdd-pi.yaml");
+    const task = "Update the coordinator worktree";
+    const hasLifecycleRule = () => {
+      const config = loadConfig(cwd);
+      return resolveContext(loadCatalog(config.sources, cwd), config.selectors, task, [], "task")
+        .matchingIds.includes("coach.workflow.lifecycle");
+    };
+    writeFileSync(configPath, "schema: pi-atdd/config/v2\ntracker: { kind: linear }\n");
+    assert.equal(hasLifecycleRule(), false, "no workflow profile means no lifecycle guidance");
+
+    writeFileSync(configPath, "schema: pi-atdd/config/v2\nworkflow:\n  root: .atdd-flow\n");
+    assert.equal(hasLifecycleRule(), true, "a configured workflow root activates lifecycle guidance");
+
+    for (const declaration of ["workflow: {}", "workflow: null", "workflow: { root: '' }"]) {
+      writeFileSync(configPath, "schema: pi-atdd/config/v2\n" + declaration + "\n");
+      assert.equal(hasLifecycleRule(), false, declaration + " is inactive and does not error");
+    }
   } finally { rmSync(cwd, { recursive: true, force: true }); }
 });
 
