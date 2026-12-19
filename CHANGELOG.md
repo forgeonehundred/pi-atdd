@@ -2,6 +2,18 @@
 
 Headings use Pi's format (`## [x.y.z] - YYYY-MM-DD`), so Pi can read this file for its changelog notices. Pi 1.5.2 does not show a notice for a plain pin bump; see `docs/RELEASE-0.4.0.md`.
 
+## [0.6.4] - 2026-12-19
+
+### Added
+
+- The attention list and strip mark who must act on an item: a person emoji for decision and grant items, a robot emoji for review and intervention items. (ATD-54)
+- The Coach gets a transient reminder, at most every 30 minutes, to check launched workers that have been idle for 10 minutes. It creates no attention item. (ATD-56)
+- Worker and reviewer launches always exclude the owner's personal MCP tools (Wispr, Granola, Google Workspace); a coach keeps all tools. The exclusion hides the tools but does not stop MCP startup connections. (ATD-58)
+
+### Fixed
+
+- Blocking convention pages stay within budget, list exact source paths for omitted rules with a retrieval hint, no longer re-send the tracker pair once delivered, and no longer show the unconfigured-tracker notice when a tracker is configured. (ATD-57)
+
 ## [0.6.3] - 2026-11-28
 
 ### Changed
