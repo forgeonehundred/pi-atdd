@@ -19,6 +19,21 @@ const COACH_RULE_IDS = [
   "coach.policy.trivial-request", "coach.policy.decision-log", "coach.role.orchestrate-not-build",
 ];
 
+test("canonical package pin delivers planner presentation identity", () => {
+  const manifest = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+  const installed = JSON.parse(readFileSync(conventionPath("package.json"), "utf8"));
+  assert.equal(manifest.dependencies["@forgeonehundred/atdd-conventions"], "0.1.2");
+  assert.equal(installed.version, "0.1.2");
+  const cwd = mkdtempSync(join(tmpdir(), "pi-atdd-package-rule-"));
+  try {
+    const { sources, selectors } = loadConfig(cwd);
+    const catalog = loadCatalog(sources, cwd);
+    for (const source of sources) assert.equal(digestSource(source.path, source.kind), source.sha256);
+    assert.ok(resolveContext(catalog, selectors, "present the plan", [], "task")
+      .matchingIds.includes("planner.presentation.identity-invariance"));
+  } finally { rmSync(cwd, { recursive: true, force: true }); }
+});
+
 test("bundled canonical Bun and Flow snapshots resolve offline without consumer configuration", () => {
   const cwd = mkdtempSync(join(tmpdir(), "pi-atdd-bundled-"));
   try {

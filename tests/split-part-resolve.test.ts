@@ -37,6 +37,9 @@ test("each split part resolves to its own loaded parent, as the sidecar manifest
     assert.equal(canonicalRuleId(c, old), parentOfPart.get(part), old);
 });
 
-test("Acceptance-02: the loaded rule count is unchanged", () => {
-  assert.equal(catalog().rules.size, 376);
+test("Acceptance-02: split aliases do not add rules; package 0.1.2 adds one planner rule", () => {
+  const c = catalog();
+  assert.equal(c.rules.size, 377);
+  assert.ok(c.rules.has("planner.presentation.identity-invariance"));
+  for (const part of Object.keys(aliasDoc.splitParts)) assert.equal(c.rules.has(part), false, part);
 });
