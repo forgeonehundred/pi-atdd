@@ -453,7 +453,8 @@ export function loadConfig(cwd: string, profile?: StructureProfile): { sources: 
   const defaultSelectors = join(packageRoot, "selectors/default.yaml");
   if (!existsSync(configPath)) {
     const prof = profile ?? profileByName(DEFAULT_PROFILE);
-    return { sources: defaults, selectors: expandRoleSelectors(bundledSelectors(), prof), profile: prof };
+    const selectors = bundledSelectors().filter(selector => selector.id !== "integration-coordinator");
+    return { sources: defaults, selectors: expandRoleSelectors(selectors, prof), profile: prof };
   }
   const cfg = readYaml(configPath);
   if (cfg.schema !== "pi-atdd/config/v2") throw new GraphError("invalid atdd-pi.yaml schema (expected v2)");
@@ -475,7 +476,11 @@ export function loadConfig(cwd: string, profile?: StructureProfile): { sources: 
       isAbsolute(localSelectorPath) || relative(cwd, selectorPath) === ".."
       || relative(cwd, selectorPath).startsWith("../")))
     throw new GraphError("selector path outside project");
-  const selectors = localSelectorPath === undefined ? bundledSelectors() : selectorFile(selectorPath);
+  const workflow = cfg.workflow as { root?: unknown } | null | undefined;
+  const workflowProfileActive = workflow !== null && typeof workflow === "object" &&
+    typeof workflow.root === "string" && workflow.root.trim().length > 0;
+  const selectors = (localSelectorPath === undefined ? bundledSelectors() : selectorFile(selectorPath))
+    .filter(selector => selector.id !== "integration-coordinator" || workflowProfileActive);
   if (cfg.extraSelectors !== undefined) {
     if (!Array.isArray(cfg.extraSelectors) || !cfg.extraSelectors.every(x => typeof x === "string"))
       throw new GraphError("extraSelectors must be local path strings");
@@ -483,7 +488,8 @@ export function loadConfig(cwd: string, profile?: StructureProfile): { sources: 
       const path = resolve(cwd, file);
       if (isAbsolute(file) || relative(cwd, path) === ".." || relative(cwd, path).startsWith("../"))
         throw new GraphError("extra selector path outside project");
-      selectors.push(...selectorFile(path));
+      selectors.push(...selectorFile(path).filter(selector =>
+        selector.id !== "integration-coordinator" || workflowProfileActive));
     }
   }
   // Structure profile: argument, else atdd-pi.yaml `profile:` (a bundled stack name or a project-local .json path), else ATDD-Bun.

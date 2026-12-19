@@ -147,6 +147,7 @@ test("selector terms match on word boundaries", () => {
   } finally { x.cleanup(); }
   const y = sandbox();
   try {
+    writeFileSync(join(y.cwd, "atdd-pi.yaml"), "schema: pi-atdd/config/v2\nworkflow:\n  root: .atdd-flow\n");
     const page = y.start("Rebase onto integration/feature-tax, then make the red test green")!;
     assert.ok(page.includes("Convention coach.workflow.lifecycle —"));
     assert.ok(page.includes("Convention coder.phase.discipline —"));

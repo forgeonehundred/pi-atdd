@@ -25,7 +25,7 @@ function workspace(): { cwd: string; sources: SourceSpec[]; selectors: any[]; cl
     "schema: pi-atdd/config/v2\nsources:\n" + sources.map(s =>
       "  - id: " + s.id + "\n    kind: " + s.kind + "\n    path: " + s.path +
       "\n    sha256: " + s.sha256 + "\n    revision: " + s.revision + "\n").join("") +
-    "selectors: selectors.yaml\n");
+    "selectors: selectors.yaml\nworkflow:\n  root: .atdd-flow\n");
   const selectors = readYaml(join(cwd, "selectors.yaml")).selectors as any[];
   return { cwd, sources, selectors, cleanup: () => rmSync(cwd, { recursive: true, force: true }) };
 }
