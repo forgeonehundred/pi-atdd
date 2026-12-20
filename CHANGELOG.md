@@ -2,6 +2,17 @@
 
 Headings use Pi's format (`## [x.y.z] - YYYY-MM-DD`), so Pi can read this file for its changelog notices. Pi 1.5.2 does not show a notice for a plain pin bump; see `docs/RELEASE-0.4.0.md`.
 
+## [0.6.5] - 2026-12-19
+
+### Changed
+
+- **The extension no longer carries convention data.** It consumes `@forgeonehundred/atdd-conventions` as a tag-pinned git dependency on the public repository, `github:forgeonehundred/atdd#conventions-v0.1.2` (commit 0517949d). No registry and no token are needed to install. Convention changes are now made, versioned and tagged in `forgeonehundred/atdd` first; the extension then bumps its pin. (TOO-4)
+- `coach.workflow.lifecycle` is delivered only when `atdd-pi.yaml` declares `workflow.root`; absent or malformed means not delivered. (TOO-1)
+
+### Added
+
+- Package 0.1.2 adds `planner.presentation.identity-invariance`, its two relationship edges and its selector; it now activates for matching planning tasks. (TOO-4)
+
 ## [0.6.4] - 2026-12-19
 
 ### Added
