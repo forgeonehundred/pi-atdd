@@ -22,7 +22,9 @@ const COACH_RULE_IDS = [
 test("canonical package pin delivers planner presentation identity", () => {
   const manifest = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
   const installed = JSON.parse(readFileSync(conventionPath("package.json"), "utf8"));
-  assert.equal(manifest.dependencies["@forgeonehundred/atdd-conventions"], "0.1.2");
+  assert.equal(manifest.dependencies["@forgeonehundred/atdd-conventions"], "github:forgeonehundred/atdd#conventions-v0.1.2");
+  const lock = JSON.parse(readFileSync(new URL("../package-lock.json", import.meta.url), "utf8"));
+  assert.match(lock.packages["node_modules/@forgeonehundred/atdd-conventions"].resolved, /#0517949dd7f0b26742b1d802e97da736f8853237$/);
   assert.equal(installed.version, "0.1.2");
   const cwd = mkdtempSync(join(tmpdir(), "pi-atdd-package-rule-"));
   try {

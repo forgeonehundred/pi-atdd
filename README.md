@@ -6,7 +6,7 @@ A **TypeScript-only Pi extension** consuming the canonical ATDD convention packa
 
 ## Canonical conventions
 
-This adapter consumes the private, versioned [ATDD convention package](https://github.com/forgeonehundred/atdd), \`@forgeonehundred/atdd-conventions\`. ATDD owns the catalog, relationships, locks, profiles, selectors and derived representations; this repository owns Pi-specific execution and interpretation. No convention catalog is vendored here. Rule resolution and digest validation remain local and offline after installation.
+This adapter consumes the versioned [ATDD convention package](https://github.com/forgeonehundred/atdd), `@forgeonehundred/atdd-conventions`, from the public repository at the pinned `conventions-v0.1.2` tag. The lockfile records the resolved commit. ATDD owns the catalog, relationships, locks, profiles, selectors and derived representations; this repository owns Pi-specific execution and interpretation. No convention catalog is vendored here. Rule resolution and digest validation remain local and offline after installation.
 
 ## Setup and use
 
@@ -16,7 +16,7 @@ A reviewed version can be installed with Pi:
 pi install --local git:github.com/forgeonehundred/pi-atdd@<reviewed-tag>
 ```
 
-This Git/package installation initially needs access to the package source; **subsequent Pi sessions do not need to reach GitHub or npm to read conventions**. The installed dependency contains the YAML. Before installing, configure the @forgeonehundred scope to https://npm.pkg.github.com and authenticate using an authorized read-packages token. GitHub Actions and Dependabot use repository Read access granted in package settings; no credentials belong in the repository.
+Installation fetches the tagged conventions from the public GitHub repository and other dependencies from npm; no GitHub Packages token or registry configuration is required. **Subsequent Pi sessions do not need to reach GitHub or npm to read conventions.** The installed dependency contains the YAML.
 
 For a local development checkout:
 

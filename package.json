@@ -31,7 +31,7 @@
   "dependencies": {
     "yaml": "^2.9.0",
     "typescript": "^5.9.3",
-    "@forgeonehundred/atdd-conventions": "0.1.2"
+    "@forgeonehundred/atdd-conventions": "github:forgeonehundred/atdd#conventions-v0.1.2"
   },
   "devDependencies": {
     "@earendil-works/pi-coding-agent": "^1.5.2",
