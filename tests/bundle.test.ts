@@ -1,5 +1,6 @@
 // URN: test:pi-atdd:resolve-activation:plt-98-a01
 // Acceptance: acc:pi-atdd:plt-98-a01
+import { conventionPath } from "../src/convention-package.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -8,7 +9,7 @@ import { join } from "node:path";
 import { bundledSources, digestSource, loadCatalog, loadConfig, resolveContext, GraphError } from "../src/catalog.ts";
 
 // PLT-98 pin: ids, kinds, revisions and digests come from vendor/catalog.lock.json, never from counts.
-const PINNED = JSON.parse(readFileSync(new URL("../vendor/catalog.lock.json", import.meta.url), "utf8")) as {
+const PINNED = JSON.parse(readFileSync(conventionPath("vendor/catalog.lock.json"), "utf8")) as {
   sources: Array<{ id: string; kind: string; revision?: string; sha256: string }>;
 };
 const pinnedTuples = (list: Array<{ id: string; kind: string; revision?: string; sha256: string }>) =>
@@ -17,6 +18,23 @@ const COACH_RULE_IDS = [
   "coach.naming.instance-label", "coach.policy.action-tiers", "coach.policy.unclear-risk-higher-tier",
   "coach.policy.trivial-request", "coach.policy.decision-log", "coach.role.orchestrate-not-build",
 ];
+
+test("canonical package pin delivers planner presentation identity", () => {
+  const manifest = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+  const installed = JSON.parse(readFileSync(conventionPath("package.json"), "utf8"));
+  assert.equal(manifest.dependencies["@forgeonehundred/atdd-conventions"], "github:forgeonehundred/atdd#conventions-v0.1.2");
+  const lock = JSON.parse(readFileSync(new URL("../package-lock.json", import.meta.url), "utf8"));
+  assert.match(lock.packages["node_modules/@forgeonehundred/atdd-conventions"].resolved, /#0517949dd7f0b26742b1d802e97da736f8853237$/);
+  assert.equal(installed.version, "0.1.2");
+  const cwd = mkdtempSync(join(tmpdir(), "pi-atdd-package-rule-"));
+  try {
+    const { sources, selectors } = loadConfig(cwd);
+    const catalog = loadCatalog(sources, cwd);
+    for (const source of sources) assert.equal(digestSource(source.path, source.kind), source.sha256);
+    assert.ok(resolveContext(catalog, selectors, "present the plan", [], "task")
+      .matchingIds.includes("planner.presentation.identity-invariance"));
+  } finally { rmSync(cwd, { recursive: true, force: true }); }
+});
 
 test("bundled canonical Bun and Flow snapshots resolve offline without consumer configuration", () => {
   const cwd = mkdtempSync(join(tmpdir(), "pi-atdd-bundled-"));
