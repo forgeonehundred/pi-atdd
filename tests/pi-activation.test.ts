@@ -21,16 +21,19 @@ function sandbox() {
   writeFileSync(join(cwd,"src/orders/routes/create.ts"),"export const created = false;\n");
   git("add",".");git("commit","-qm","base");
   const handlers=new Map<string,Function>();
-  const messages:Array<{message:{customType:string;content:string};options:unknown}>=[];
+  const commands=new Map<string,{handler:(args:string,ctx:any)=>unknown}>();
+  const messages:Array<{message:{customType:string;content:string;details?:unknown};options:unknown}>=[];
+  const entries:Array<{type:string;data:unknown}>=[];
   const p={
     on:(name:string,fn:Function)=>{handlers.set(name,fn);},
-    registerCommand:()=>{},
+    registerCommand:(name:string,command:any)=>commands.set(name,command),
     registerTool:()=>{},
-    sendMessage:(message:{customType:string;content:string},options:unknown)=>messages.push({message,options}),
+    appendEntry:(type:string,data:unknown)=>entries.push({type,data}),
+    sendMessage:(message:{customType:string;content:string;details?:unknown},options:unknown)=>messages.push({message,options}),
   };
   atdd(p as any);
   const ctx={cwd,isProjectTrusted:()=>true,ui:{notify:()=>{}}};
-  return {cwd,handlers,messages,ctx,git,cleanup:()=>rmSync(cwd,{recursive:true,force:true})};
+  return {cwd,handlers,commands,messages,entries,ctx,git,cleanup:()=>rmSync(cwd,{recursive:true,force:true})};
 }
 
 test("Pi delivers typed graph reasoning automatically at task start and first edit",()=>{
@@ -83,6 +86,40 @@ test("a new Pi user task resets task-scoped supports rather than inheriting stal
     const untrusted={...x.ctx,isProjectTrusted:()=>false};
     assert.equal(start({messageType:"user",prompt:"Perform review"},untrusted),undefined);
   } finally{x.cleanup();}
+});
+
+test("TOO-5: only the explicit review command emits a receipt and delivers fixture-derived scope",async()=>{
+  const x=sandbox();
+  try{
+    writeFileSync(join(x.cwd,"selectors.yaml"),"schema: pi-atdd/selectors/v1\nselectors:\n  - id: injected-review-only\n    operations: [review]\n    always: true\n    rules: [coder.architecture.hierarchy-import]\n");
+    writeFileSync(join(x.cwd,"atdd-pi.yaml"),"schema: pi-atdd/config/v2\nselectors: selectors.yaml\n");
+    x.handlers.get("before_agent_start")!({messageType:"user",prompt:"Ordinary task"},x.ctx);
+    assert.equal(x.entries.filter(entry=>entry.type==="pi-atdd-review-scope-receipt").length,0,
+      "ordinary task words do not fabricate a review receipt");
+    const candidate=x.git("rev-parse","HEAD").trim();
+    const request={candidateSha:candidate,acceptanceHint:{id:"TOO-5/Acceptance-01",source:"user-supplied: Linear TOO-5",
+      statement:"An explicit review resolves package-owned review facts and pins the exact candidate."}};
+    await x.commands.get("atdd-review-scope")!.handler(JSON.stringify(request),x.ctx);
+    const delivered=x.messages.find(item=>item.message.customType==="pi-atdd-review-scope");
+    assert.ok(delivered);
+    assert.match(delivered.message.content,new RegExp(candidate));
+    assert.match(delivered.message.content,/coder\.architecture\.hierarchy-import/);
+    assert.equal((delivered.options as any).deliverAs,"steer");
+    const receipt=x.entries.find(entry=>entry.type==="pi-atdd-review-scope-receipt")!.data as any;
+    assert.equal(receipt.operation,"review");
+    assert.equal(receipt.provenance,"Pi user command /atdd-review-scope");
+    assert.equal(receipt.preparationStatus,"ready");
+    assert.equal(receipt.acceptanceStatus,"unverified-user-hint");
+    assert.equal(receipt.acceptanceHint.verification,"unverified-user-hint");
+    assert.equal(receipt.verdictConsumed,false);
+    assert.match(delivered.message.content,/acceptance remains unverified/);
+    await x.commands.get("atdd-review-scope")!.handler(JSON.stringify({...request,candidateSha:"f".repeat(40)}),x.ctx);
+    assert.equal(x.messages.filter(item=>item.message.customType==="pi-atdd-review-scope").length,1,
+      "a mismatched candidate is not delivered as governed scope");
+    assert.equal((x.entries.at(-1)!.data as any).preparationStatus,"unavailable");
+    assert.equal((x.entries.at(-1)!.data as any).acceptanceStatus,"unverified-user-hint",
+      "a supplied source label remains unverified; it does not establish tracker evidence");
+  }finally{x.cleanup();}
 });
 
 test("Pi session-tree restoration invalidates old supports and reconstructs a verified task prompt",()=>{

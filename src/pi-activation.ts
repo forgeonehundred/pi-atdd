@@ -23,6 +23,7 @@ import { appendActivation, activationPathCategory, formatActivationSummary, type
 import { performance } from "node:perf_hooks";
 import { homedir } from "node:os";
 import type { Proof } from "./inference.ts";
+import { buildReviewScope } from "./review-scope.ts";
 import { Type } from "typebox";
 import { StringEnum } from "@earendil-works/pi-ai";
 import { MODE_FILE, guardsAtdd, modeFromText, recordMode, repositoryRoot, resolveMode, type Mode, type Resolution } from "./mode.ts";
@@ -338,6 +339,57 @@ export default function atdd(pi:ExtensionAPI):void {
   });
   pi.on("session_tree",(_event,ctx)=>{
     if(ctx.isProjectTrusted())restoreFromBranch(ctx);
+  });
+  pi.registerCommand("atdd-review-scope",{
+    description:"Prepare a review-scope receipt from a candidate SHA and unverified acceptance hint; this does not gate a verdict",
+    handler:async(args,ctx)=>{
+      if(!ctx.isProjectTrusted()||!active(ctx.cwd)){
+        ctx.ui.notify("ATDD review scope unavailable: this is not a trusted ATDD repository","error");
+        return;
+      }
+      let request:{candidateSha?:unknown;acceptanceHint?:{id?:unknown;source?:unknown;statement?:unknown}}={};
+      try{
+        const parsed:unknown=JSON.parse(args);
+        if(!parsed||typeof parsed!=="object"||Array.isArray(parsed))throw new Error("expected a JSON object");
+        request=parsed as typeof request;
+      }catch(error){
+        ctx.ui.notify("ATDD review scope unavailable: provide JSON with candidateSha and acceptanceHint {id, source, statement}: "+
+          String(error instanceof Error?error.message:error),"error");
+        return;
+      }
+      const snapshot=observeRepository(ctx.cwd).snapshot;
+      observedRepo=snapshot;
+      const scope="pi-run:"+serial+":review:"+randomUUID();
+      let context;
+      try{
+        context=ensure(ctx.cwd).observe({scope,task:typeof request.acceptanceHint?.statement==="string"?
+          request.acceptanceHint.statement:"explicit review",operation:"review",origin:"pi-event",
+          provenance:"Pi user command /atdd-review-scope",...(snapshot?.revision?{revision:snapshot.revision}:{})});
+      }catch(error){
+        ctx.ui.notify("ATDD review scope unavailable: package facts could not be resolved: "+String(error),"error");
+        return;
+      }
+      const hint=request.acceptanceHint;
+      const packet=buildReviewScope({candidateSha:typeof request.candidateSha==="string"?request.candidateSha:"",
+        currentSha:snapshot?.revision??"",acceptanceHint:{
+          id:typeof hint?.id==="string"?hint.id:"",
+          source:typeof hint?.source==="string"?hint.source:"",
+          statement:typeof hint?.statement==="string"?hint.statement:"",
+          verification:"unverified-user-hint",
+        },context});
+      const receipt={preparationStatus:packet.preparationStatus,acceptanceStatus:packet.acceptanceStatus,
+        digest:packet.digest,candidateSha:packet.candidateSha,acceptanceHint:packet.acceptanceHint,
+        verdictConsumed:false,operation:"review",provenance:"Pi user command /atdd-review-scope",
+        ruleIds:packet.rules.map(rule=>rule.id),packagePins:packet.packagePins,gaps:packet.gaps};
+      pi.appendEntry("pi-atdd-review-scope-receipt",receipt);
+      if(packet.preparationStatus==="unavailable"){
+        ctx.ui.notify(packet.text,"warning");
+        return;
+      }
+      pi.sendMessage({customType:"pi-atdd-review-scope",content:packet.text,display:false,details:receipt},
+        {deliverAs:"steer"});
+      ctx.ui.notify("Review-scope preparation delivered for "+packet.candidateSha.slice(0,12)+"; acceptance is unverified and no verdict path consumes this receipt.","info");
+    },
   });
   pi.registerCommand("atdd",{
     description:"ATDD or plain: /atdd on | off | status | telemetry",
