@@ -73,7 +73,7 @@ test("handoff record names issue, workspace, state and resume path, and is bound
   });
   assert.match(text, /^# ATDD context handoff \(shared\.handoff\)/);
   assert.match(text, /Issue: PLT-102/);
-  assert.match(text, /Workspace: \/work\/plt-102/);
+  assert.match(text, /Workspace: repository \(absolute path omitted\)/);
   assert.match(text, /Revision: abc123/);
   assert.match(text, /85\.4% of 200000 tokens/);
   assert.match(text, /How to resume:/);
