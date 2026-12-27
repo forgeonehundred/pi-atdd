@@ -15,7 +15,7 @@ function sandbox() {
   git("init","-q");
   git("config","user.name","t");
   git("config","user.email","t@example.invalid");
-  writeFileSync(join(cwd,".gitignore"),"target/\nwasm/pkg/\nsrc/generated/\n");
+  writeFileSync(join(cwd,".gitignore"),"target/\n**/target/\nwasm/pkg/\nsrc/generated/\n**/src/generated.ts\n");
   mkdirSync(join(cwd,"src"),{recursive:true});
   writeFileSync(join(cwd,"src/tracked.ts"),"export const value = 1;\n");
   git("add",".");
@@ -64,6 +64,26 @@ test("ignored source paths remain observable",()=>{
     mkdirSync(join(x.cwd,"src/generated"),{recursive:true});
     writeFileSync(join(x.cwd,"src/generated/thing.ts"),"export const generated = true;\n");
     assert.match(x.result("bash","1"),/src\/generated\/thing\.ts/);
+  }finally{x.cleanup();}
+});
+
+test("ignored source under a nested package src/ remains observable",()=>{
+  const x=sandbox();
+  try{
+    x.result("bash","0");
+    mkdirSync(join(x.cwd,"packages/a/src"),{recursive:true});
+    writeFileSync(join(x.cwd,"packages/a/src/generated.ts"),"export const generated = true;\n");
+    assert.match(x.result("bash","1"),/packages\/a\/src\/generated\.ts/);
+  }finally{x.cleanup();}
+});
+
+test("ignored nested target/ output is not reconciled",()=>{
+  const x=sandbox();
+  try{
+    x.result("bash","0");
+    mkdirSync(join(x.cwd,"crates/x/target"),{recursive:true});
+    writeFileSync(join(x.cwd,"crates/x/target/out.rs"),"generated\n");
+    assert.doesNotMatch(x.result("bash","1"),/crates\/x\/target\/out\.rs/);
   }finally{x.cleanup();}
 });
 

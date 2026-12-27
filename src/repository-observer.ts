@@ -63,9 +63,10 @@ function git(cwd:string):RepositorySnapshot {
   const gaps:string[]=[];
   const untracked=new Set(untrackedList.map(p=>safe(cwd,p)).filter((p):p is string=>!!p));
   try {
-    const ignored=pathsFrom(execFileSync("git",["ls-files","--others","--ignored","--exclude-standard","-z","--","src/"],
+    const ignored=pathsFrom(execFileSync("git",["ls-files","--others","--ignored","--exclude-standard","-z"],
       {cwd,encoding:"utf8",timeout:2500,maxBuffer:4_000_000,windowsHide:true}))
-      .map(path=>safe(cwd,path)).filter((path):path is string=>path!==null);
+      .map(path=>safe(cwd,path))
+      .filter((path):path is string=>path!==null&&path.split("/").includes("src"));
     if (ignored.length>MAX_IGNORED) gaps.push(ignored.length+" ignored source files exceed the observation limit ("+MAX_IGNORED+")");
     else for (const path of ignored) {
       untracked.add(path);
