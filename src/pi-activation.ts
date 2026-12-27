@@ -24,6 +24,7 @@ import { performance } from "node:perf_hooks";
 import { homedir } from "node:os";
 import type { Proof } from "./inference.ts";
 import { buildReviewScope } from "./review-scope.ts";
+import { evaluateReviewVerdict } from "./review-verdict.ts";
 import { Type } from "typebox";
 import { StringEnum } from "@earendil-works/pi-ai";
 import { MODE_FILE, guardsAtdd, modeFromText, recordMode, repositoryRoot, resolveMode, type Mode, type Resolution } from "./mode.ts";
@@ -378,7 +379,7 @@ export default function atdd(pi:ExtensionAPI):void {
           verification:"unverified-user-hint",
         },context});
       const receipt={preparationStatus:packet.preparationStatus,acceptanceStatus:packet.acceptanceStatus,
-        digest:packet.digest,candidateSha:packet.candidateSha,acceptanceHint:packet.acceptanceHint,
+        digest:packet.digest,scopeText:packet.text,candidateSha:packet.candidateSha,acceptanceHint:packet.acceptanceHint,
         verdictConsumed:false,operation:"review",provenance:"Pi user command /atdd-review-scope",
         ruleIds:packet.rules.map(rule=>rule.id),packagePins:packet.packagePins,gaps:packet.gaps};
       pi.appendEntry("pi-atdd-review-scope-receipt",receipt);
@@ -388,7 +389,27 @@ export default function atdd(pi:ExtensionAPI):void {
       }
       pi.sendMessage({customType:"pi-atdd-review-scope",content:packet.text,display:false,details:receipt},
         {deliverAs:"steer"});
-      ctx.ui.notify("Review-scope preparation delivered for "+packet.candidateSha.slice(0,12)+"; acceptance is unverified and no verdict path consumes this receipt.","info");
+      ctx.ui.notify("Review-scope preparation delivered for "+packet.candidateSha.slice(0,12)+"; acceptance is unverified. Use /atdd-review-verdict to check the receipt; this cannot approve.","info");
+    },
+  });
+  pi.registerCommand("atdd-review-verdict",{
+    description:"Check a review receipt and candidate; missing independent proof always withholds approval",
+    handler:async(args,ctx)=>{
+      if(!ctx.isProjectTrusted()||!active(ctx.cwd)){
+        ctx.ui.notify("ATDD review verdict unavailable: this is not a trusted ATDD repository","error");
+        return;
+      }
+      try{
+        const parsed:unknown=JSON.parse(args);
+        if(!parsed||typeof parsed!=="object"||Array.isArray(parsed))throw new Error("expected a JSON object");
+        const request=parsed as {receipt?:unknown;candidateSha?:unknown};
+        const result=evaluateReviewVerdict(request);
+        pi.appendEntry("pi-atdd-review-verdict",{...result,operation:"review",provenance:"Pi user command /atdd-review-verdict"});
+        ctx.ui.notify("Review verdict: notice; approval withheld. "+result.gaps.join("; "),"warning");
+      }catch(error){
+        ctx.ui.notify("ATDD review verdict unavailable: provide JSON with receipt and candidateSha: "+
+          String(error instanceof Error?error.message:error),"warning");
+      }
     },
   });
   pi.registerCommand("atdd",{

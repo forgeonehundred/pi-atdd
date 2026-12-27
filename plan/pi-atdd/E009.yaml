@@ -246,3 +246,52 @@ acceptances:
   then: {abstract: [each baseline acceptance URN remains declared; every declared acceptance has a test binding; each test binding resolves to one declared acceptance], assertions: [{type: equals, target: acceptance acc:pi-atdd:atd-45-a01 proof result, value: true}]}
   signal: {}
   metadata: {capability: pi-atdd, feature: evaluate-delivery}
+- identity:
+    urn: acc:pi-atdd:too-5-acceptance-02
+    id: AC-UNIT-597
+    purpose: Governed verdicts with missing or mismatched evidence
+    phase: GREEN
+  harness: {type: unit, category: backend, language_hint: typescript}
+  given:
+    abstract:
+    - The review receipt, candidate, acceptance, or pinned applicable rules are missing or do not match
+  when:
+    abstract: A governed verdict is attempted using the receipt and candidate
+    action: invoke
+    target: piAtdd
+  then:
+    abstract:
+    - 'The gap is named and approval is withheld; an unmanaged review is not represented as governed.'
+    assertions: [{type: equals, target: governed approval is withheld without verified matching evidence, value: true}]
+  signal: {}
+  metadata:
+    capability: pi-atdd
+    feature: evaluate-delivery
+    tags:
+    - source-issue:TOO-5
+    - 'source-url:https://linear.app/forge100/issue/TOO-5/bind-independent-reviews-to-acceptance-and-material-impact'
+- identity:
+    urn: acc:pi-atdd:too-5-acceptance-03
+    id: AC-UNIT-598
+    purpose: Clean, speculative, and material review verdict controls
+    phase: GREEN
+  harness: {type: unit, category: backend, language_hint: typescript}
+  given:
+    abstract:
+    - A clean case and a speculative edge case with no credible material path are reviewed
+    - A reachable in-scope material regression or applicable strict-rule breach is reviewed
+  when:
+    abstract: The independent review assesses each case against the candidate and declared scope
+    action: invoke
+    target: piAtdd
+  then:
+    abstract:
+    - 'Given a clean case and a speculative edge case with no credible material path, when reviewed, then neither produces a blocking finding. Given a reachable in-scope material regression or applicable strict-rule breach, then it is reported with trigger, impact and concrete evidence.'
+    assertions: [{type: equals, target: clean and speculative cases are non-blocking and material cases include trigger impact evidence, value: true}]
+  signal: {}
+  metadata:
+    capability: pi-atdd
+    feature: evaluate-delivery
+    tags:
+    - source-issue:TOO-5
+    - 'source-url:https://linear.app/forge100/issue/TOO-5/bind-independent-reviews-to-acceptance-and-material-impact'
