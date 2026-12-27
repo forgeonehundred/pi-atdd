@@ -235,7 +235,7 @@ export function buildHandoff(input: HandoffInput): string {
     RECORD_HEADER,
     "Hop: " + hop + " (this record opens hop " + hop + " of a handoff chain)",
     "Issue: " + issue,
-    "Workspace: repository (absolute path omitted)",
+    "Workspace: " + input.cwd,
     "Revision: " + (input.revision ?? "UNKNOWN"),
     "Context at handoff: " + input.percent.toFixed(1) + "% of " + input.contextWindow +
       " tokens (measured at the turn that crossed the threshold)",
@@ -254,6 +254,7 @@ export function buildHandoff(input: HandoffInput): string {
     ...(input.coach ? coachLines(input.coach) : []),
     "Grant: as stated in the original brief; a handoff does not widen it or approve merges, installs or spending.",
     "How to resume: start from this record, run the workspace checks, and do not treat this summary as evidence of completion.",
+    input.handoffPath ? "Record file: " + input.handoffPath : "",
     "ATDD: unresolved applicability stays UNKNOWN; this record is not a compliance verdict.",
   ].filter(Boolean);
   return clip(lines.join("\n"), MAX_HANDOFF_CHARS);
