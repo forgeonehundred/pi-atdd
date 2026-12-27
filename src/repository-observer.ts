@@ -57,13 +57,13 @@ function git(cwd:string):RepositorySnapshot {
     const relativePath=safe(cwd,path);
     if (relativePath) files.set(relativePath,fingerprint(cwd,relativePath));
   }
-  // Keep ignored source files under src/ observable; exclude ignored paths
-  // outside the source tree (for example target/ and wasm/pkg/) without a
-  // directory-name denylist.
+  // Ask Git to enumerate only ignored source paths, so large generated trees
+  // elsewhere cannot fill the output buffer before we apply the src/ guard.
   const gaps:string[]=[];
   const untracked=new Set(untrackedList.map(p=>safe(cwd,p)).filter((p):p is string=>!!p));
   try {
-    const ignored=pathsFrom(execFileSync("git",["ls-files","--others","--ignored","--exclude-standard","-z"],
+    const ignored=pathsFrom(execFileSync("git",["ls-files","--others","--ignored","--exclude-standard","-z","--",
+      ":(glob)**/src/**",":(exclude,glob)**/node_modules/**"],
       {cwd,encoding:"utf8",timeout:2500,maxBuffer:4_000_000,windowsHide:true}))
       .map(path=>safe(cwd,path))
       .filter((path):path is string=>path!==null&&path.split("/").includes("src"));
