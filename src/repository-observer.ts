@@ -42,9 +42,6 @@ function fingerprint(cwd:string,path:string):string {
     return createHash("sha256").update(readFileSync(full)).digest("hex");
   } catch { return "unreadable"; }
 }
-/** Ignored generated directories that are not governed source. */
-const UNOBSERVED_IGNORED=["node_modules",".jj",".git","target",
-  "dist","build","out","coverage","test-artifacts",".next",".nuxt",".turbo",".cache",".parcel-cache",".svelte-kit",".vite"];
 const MAX_IGNORED=5_000;
 function git(cwd:string):RepositorySnapshot {
   if (args("git",["rev-parse","--is-inside-work-tree"],cwd).trim()!=="true")
@@ -60,19 +57,19 @@ function git(cwd:string):RepositorySnapshot {
     const relativePath=safe(cwd,path);
     if (relativePath) files.set(relativePath,fingerprint(cwd,relativePath));
   }
-  // Preserve ignored source files, but omit known generated output directories.
+  // Keep ignored source files under src/ observable; exclude ignored paths
+  // outside the source tree (for example target/ and wasm/pkg/) without a
+  // directory-name denylist.
   const gaps:string[]=[];
   const untracked=new Set(untrackedList.map(p=>safe(cwd,p)).filter((p):p is string=>!!p));
   try {
-    const ignored=pathsFrom(execFileSync("git",["ls-files","--others","--ignored","--exclude-standard","-z","--",".",
-      ...UNOBSERVED_IGNORED.flatMap(d=>[":(exclude,glob)**/"+d+"/**"])],
-      {cwd,encoding:"utf8",timeout:2500,maxBuffer:4_000_000,windowsHide:true}));
-    if (ignored.length>MAX_IGNORED) gaps.push(ignored.length+" ignored files exceed the observation limit ("+MAX_IGNORED+")");
+    const ignored=pathsFrom(execFileSync("git",["ls-files","--others","--ignored","--exclude-standard","-z","--","src/"],
+      {cwd,encoding:"utf8",timeout:2500,maxBuffer:4_000_000,windowsHide:true}))
+      .map(path=>safe(cwd,path)).filter((path):path is string=>path!==null);
+    if (ignored.length>MAX_IGNORED) gaps.push(ignored.length+" ignored source files exceed the observation limit ("+MAX_IGNORED+")");
     else for (const path of ignored) {
-      const relativePath=safe(cwd,path);
-      if (!relativePath) continue;
-      untracked.add(relativePath);
-      files.set(relativePath,fingerprint(cwd,relativePath));
+      untracked.add(path);
+      files.set(path,fingerprint(cwd,path));
     }
   } catch { gaps.push("ignored files could not be listed"); }
   return {kind:"git",revision,dirty:files,untracked,...(gaps.length?{gaps}:{})};

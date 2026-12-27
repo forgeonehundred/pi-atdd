@@ -753,13 +753,20 @@ export default function atdd(pi:ExtensionAPI):void {
       " changed files in one tool call. Broader independent impact review is required.");
     return texts;
   }
+  function summarizeReadOnlyChanges(cwd:string,toolName:string):string[]{
+    const report=observeRepository(cwd,observedRepo);
+    if(report.status!=="observed"||report.changedPaths.length<=8)return [];
+    observedRepo=report.snapshot;
+    return ["ATDD observed "+report.changedPaths.length+" changed files during read-only tool result ("+toolName+"); individual pages suppressed to bound hook output."];
+  }
   // Primary channel: attach reconciliation to the tool result itself, so the
   // model reads it before it continues (Pi: tool_result can modify the result).
   pi.on("tool_result",(event,ctx)=>{
     if(!ctx.isProjectTrusted()||!active(ctx.cwd))return;
     let texts:string[];
-    // PLT-126: read-only tools never carry pending redelivery.
-    try{texts=READ_ONLY_TOOLS.has(event.toolName)?[]:drainPending(ctx.cwd);}catch{texts=[];}
+    // PLT-126: read-only tools never carry pending redelivery. Large fast-forward
+    // deltas are summarized once instead of paging each changed file.
+    try{texts=READ_ONLY_TOOLS.has(event.toolName)?summarizeReadOnlyChanges(ctx.cwd,event.toolName):drainPending(ctx.cwd);}catch{texts=[];}
     if(!READ_ONLY_TOOLS.has(event.toolName)){
       if(event.toolCallId)reconciledCalls.add(event.toolCallId);
       texts.push(...reconcile(ctx.cwd,event.toolName));
