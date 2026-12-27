@@ -42,9 +42,8 @@ function fingerprint(cwd:string,path:string):string {
     return createHash("sha256").update(readFileSync(full)).digest("hex");
   } catch { return "unreadable"; }
 }
-/** Ignored directories that are dependency/VCS metadata, not governed source. */
-const UNOBSERVED_IGNORED=["node_modules",".jj",".git",
-  // PLT-126: git-ignored build/test output is generated, not governed source.
+/** Ignored generated directories that are not governed source. */
+const UNOBSERVED_IGNORED=["node_modules",".jj",".git","target",
   "dist","build","out","coverage","test-artifacts",".next",".nuxt",".turbo",".cache",".parcel-cache",".svelte-kit",".vite"];
 const MAX_IGNORED=5_000;
 function git(cwd:string):RepositorySnapshot {
@@ -61,9 +60,7 @@ function git(cwd:string):RepositorySnapshot {
     const relativePath=safe(cwd,path);
     if (relativePath) files.set(relativePath,fingerprint(cwd,relativePath));
   }
-  // Ignored untracked files (including files inside ignored source directories
-  // such as src/generated/) are observed by content fingerprint. Dependency and VCS
-  // metadata directories are excluded; an oversized listing is a reported gap.
+  // Preserve ignored source files, but omit known generated output directories.
   const gaps:string[]=[];
   const untracked=new Set(untrackedList.map(p=>safe(cwd,p)).filter((p):p is string=>!!p));
   try {
