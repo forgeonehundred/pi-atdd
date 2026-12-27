@@ -31,6 +31,7 @@ import {
   parseHop, resolveCompactionReserve, DEFAULT_COMPACTION_RESERVE, resolveMaxHops, resolveThresholds,
   RECORD_HEADER, type HandoffInput, type HandoffState, type CoachState, resolveTask, isKickoff, extractIssueIds, extractPullRequests,
 } from "./context-handoff.ts";
+import { collectVerifiedHandoffState } from "./handoff-observation.ts";
 
 /** Text of a user message entry in the session branch; empty for anything else. */
 function userText(value:unknown):string{
@@ -111,7 +112,7 @@ export default function atdd(pi:ExtensionAPI):void {
   // PLT-118: a scoped attention route follows the live seat binding and its writes are fenced against seat transfer.
   const attentionStrip=registerAttentionStrip(pi, attentionSeatOptions(executionSeat)); // PLT-101
   registerBusyState(pi); // PLT-121: busy/idle state file for the relaunch script; inert without an identity
-  let cwdKey="", task="", serial=0;
+  let cwdKey="", task="", originalTask="", serial=0;
   let catalog:Catalog|undefined,selectors:Selector[]=[],profile:StructureProfile|undefined;
   let trackerConfigured=false;
   let reasoning:ReasoningSession|undefined;
@@ -324,6 +325,7 @@ export default function atdd(pi:ExtensionAPI):void {
     const entries=ctx.sessionManager.getBranch();
     handoffHop=Math.max(0,...entries.map(value=>parseHop(userText(value))));
     task=resolveTask(entries.map(userText));
+    originalTask=task;
     observedRepo=observeRepository(ctx.cwd).snapshot;
   }
   // Branch changes and session replacements invalidate a predecessor's
@@ -383,6 +385,7 @@ export default function atdd(pi:ExtensionAPI):void {
       serial++;
       // The kickoff this extension generated points at the record; it is not a new task.
       if(!(event.prompt&&isKickoff(event.prompt)&&task))task=event.prompt||"unknown task";
+      if((!originalTask||originalTask==="unknown task (session resume requires authoritative task lookup)")&&!(event.prompt&&isKickoff(event.prompt)))originalTask=event.prompt||"unknown task";
       reset(true);
       if(active(ctx.cwd))observedRepo=observeRepository(ctx.cwd).snapshot;
     }
@@ -490,8 +493,8 @@ export default function atdd(pi:ExtensionAPI):void {
     if(decision.action==="limit")
       ctx.ui.notify("ATDD handoff chain limit ("+maxHops+" hops) reached; continue manually or raise PI_ATDD_HANDOFF_MAX_HOPS","warning");
     if(decision.action==="handoff")
-      requestedHandoff={task,cwd:ctx.cwd,percent:usage!.percent!,contextWindow:usage!.contextWindow,
-        revision:currentRevision(),hop:handoffHop+1,...coachState(task)};
+      requestedHandoff={task:originalTask||task,cwd:ctx.cwd,percent:usage!.percent!,contextWindow:usage!.contextWindow,
+        revision:currentRevision(),hop:handoffHop+1,verified:collectVerifiedHandoffState(ctx.cwd,process.env),...coachState(originalTask||task)};
   });
   // agent_settled is the idle boundary. The request was latched at turn_end with the
   // usage that crossed the threshold; Pi may compact before the run settles and must not

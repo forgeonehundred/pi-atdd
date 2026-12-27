@@ -204,8 +204,10 @@ function coachLines(c: CoachState): string[] {
     list("Attention items", c.attention), list("Owner decisions", c.decisions), list("Next steps", c.nextSteps)];
 }
 
+export type VerifiedHandoffFact = { label: string; value: string; source: string };
 export type HandoffInput = {
   task: string;
+  verified?: VerifiedHandoffFact[];
   cwd: string;
   /** Usage at the turn that crossed the threshold (latched; not re-read at settle). */
   percent: number;
@@ -244,6 +246,11 @@ export function buildHandoff(input: HandoffInput): string {
     "Done / last state: not recorded. The predecessor's own output is never copied into a handoff; re-derive the state from the repository and the task.",
     "Next: continue from the task above; verify the repository state before relying on any claim of completion.",
     "Open items: UNKNOWN. The predecessor did not record them; reconstruct from the task and repository.",
+    "Verified state:",
+    ...(input.verified?.slice(0, 8).map(fact => "- " + clip(redact(fact.label), 80) + ": " +
+      clip(redact(fact.value), 300) + " (source: " + clip(redact(fact.source), 200) + ")") ?? []),
+    input.verified && input.verified.length > 8 ? "- [clipped: additional verified facts omitted]" : "",
+    "Verified state values describe only their source, capture time and scope; unavailable or unrun lookups are UNKNOWN.",
     ...(input.coach ? coachLines(input.coach) : []),
     "Grant: as stated in the original brief; a handoff does not widen it or approve merges, installs or spending.",
     "How to resume: start from this record, run the workspace checks, and do not treat this summary as evidence of completion.",

@@ -14,5 +14,7 @@ acceptance:
 - urn: acc:pi-atdd:plt-122-a01
 - urn: acc:pi-atdd:plt-122-a02
 - urn: acc:pi-atdd:plt-122-a03
+- urn: acc:pi-atdd:too-11-a02
+- urn: acc:pi-atdd:too-11-a03
 desired_outcomes:
 - urn: desired-outcome:pi-atdd:E006
