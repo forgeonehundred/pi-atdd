@@ -2,6 +2,16 @@
 
 Headings use Pi's format (`## [x.y.z] - YYYY-MM-DD`), so Pi can read this file for its changelog notices. Pi 1.5.2 does not show a notice for a plain pin bump; see `docs/RELEASE-0.4.0.md`.
 
+## [0.6.6] - 2026-12-27
+
+### Fixed
+
+- Post-tool reconciliation skips git-ignored build output such as `target/` and `wasm/pkg/`, while continuing to observe ignored files under any `src/` directory. Large read-only fast-forward deltas are summarized. (TOO-10)
+
+### Changed
+
+- Handoff records include a bounded verified-state section and preserve the original launch task. The section records branch, HEAD, dirty paths, open PRs and launch-bound issue with source/time/scope; failed lookups remain `UNKNOWN`. This is TOO-11 phase 1 only; phase 2 (`handoff_note`, claimed state) is pending the handoff-convention release. (TOO-11)
+
 ## [0.6.5] - 2026-12-19
 
 ### Changed
