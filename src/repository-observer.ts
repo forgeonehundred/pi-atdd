@@ -42,10 +42,6 @@ function fingerprint(cwd:string,path:string):string {
     return createHash("sha256").update(readFileSync(full)).digest("hex");
   } catch { return "unreadable"; }
 }
-/** Ignored directories that are dependency/VCS metadata, not governed source. */
-const UNOBSERVED_IGNORED=["node_modules",".jj",".git",
-  // PLT-126: git-ignored build/test output is generated, not governed source.
-  "dist","build","out","coverage","test-artifacts",".next",".nuxt",".turbo",".cache",".parcel-cache",".svelte-kit",".vite"];
 const MAX_IGNORED=5_000;
 function git(cwd:string):RepositorySnapshot {
   if (args("git",["rev-parse","--is-inside-work-tree"],cwd).trim()!=="true")
@@ -61,21 +57,20 @@ function git(cwd:string):RepositorySnapshot {
     const relativePath=safe(cwd,path);
     if (relativePath) files.set(relativePath,fingerprint(cwd,relativePath));
   }
-  // Ignored untracked files (including files inside ignored source directories
-  // such as src/generated/) are observed by content fingerprint. Dependency and VCS
-  // metadata directories are excluded; an oversized listing is a reported gap.
+  // Ask Git to enumerate only ignored source paths, so large generated trees
+  // elsewhere cannot fill the output buffer before we apply the src/ guard.
   const gaps:string[]=[];
   const untracked=new Set(untrackedList.map(p=>safe(cwd,p)).filter((p):p is string=>!!p));
   try {
-    const ignored=pathsFrom(execFileSync("git",["ls-files","--others","--ignored","--exclude-standard","-z","--",".",
-      ...UNOBSERVED_IGNORED.flatMap(d=>[":(exclude,glob)**/"+d+"/**"])],
-      {cwd,encoding:"utf8",timeout:2500,maxBuffer:4_000_000,windowsHide:true}));
-    if (ignored.length>MAX_IGNORED) gaps.push(ignored.length+" ignored files exceed the observation limit ("+MAX_IGNORED+")");
+    const ignored=pathsFrom(execFileSync("git",["ls-files","--others","--ignored","--exclude-standard","-z","--",
+      ":(glob)**/src/**",":(exclude,glob)**/node_modules/**"],
+      {cwd,encoding:"utf8",timeout:2500,maxBuffer:4_000_000,windowsHide:true}))
+      .map(path=>safe(cwd,path))
+      .filter((path):path is string=>path!==null&&path.split("/").includes("src"));
+    if (ignored.length>MAX_IGNORED) gaps.push(ignored.length+" ignored source files exceed the observation limit ("+MAX_IGNORED+")");
     else for (const path of ignored) {
-      const relativePath=safe(cwd,path);
-      if (!relativePath) continue;
-      untracked.add(relativePath);
-      files.set(relativePath,fingerprint(cwd,relativePath));
+      untracked.add(path);
+      files.set(path,fingerprint(cwd,path));
     }
   } catch { gaps.push("ignored files could not be listed"); }
   return {kind:"git",revision,dirty:files,untracked,...(gaps.length?{gaps}:{})};
