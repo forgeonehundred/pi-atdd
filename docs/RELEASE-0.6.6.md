@@ -4,7 +4,7 @@ This release includes TOO-10: post-tool reconciliation skips git-ignored build o
 
 It also includes TOO-11 phase 1: handoff records carry bounded verified-state data and preserve the original launch task. Phase 2 (`handoff_note`, claimed state) is not included; it is pending the handoff-convention release.
 
-The independent reviews of PRs #91 and #92 were not completed before this release, by owner decision.
+PR #91 (TOO-10) was released without an independent review, by owner decision. PR #92 (TOO-11) was reviewed independently after merge: no code discrepancy was found; the review's only open point, the Flow owner-inspection record required by reviewer.inspectability.owner, was set aside by the owner until TOO-6 retires the Flow machinery.
 
 ## Licences
 
