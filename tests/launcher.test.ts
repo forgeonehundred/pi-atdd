@@ -183,7 +183,7 @@ test("ATD-36 A04: a coach may start a worker or reviewer of its own project and 
     const coachEnv = { ...planLaunch(coachInput(w.root)).env };
     const worker = { ...coachInput(w.root), role: "worker", label: "W", task: "ATD-40" };
     assert.doesNotThrow(() => planLaunch(worker, defaultDeps, coachEnv));
-    assert.doesNotThrow(() => planLaunch({ ...worker, role: "reviewer", label: "R" }, defaultDeps, coachEnv));
+    assert.throws(() => planLaunch({ ...worker, role: "reviewer", label: "R" }, defaultDeps, coachEnv), /--review-head/);
     assert.throws(() => planLaunch(coachInput(w.root), defaultDeps, coachEnv), /coach may start only workers and reviewers/);
     assert.throws(() => planLaunch({ ...worker, project: "other" }, defaultDeps, coachEnv), /own project and coach/);
     assert.throws(() => planLaunch({ ...worker, coach: "coach:af8/other" }, defaultDeps, coachEnv), /own project and coach/);

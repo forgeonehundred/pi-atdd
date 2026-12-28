@@ -6,5 +6,6 @@ acceptance:
 - urn: acc:pi-atdd:atd-58-a02
 - urn: acc:pi-atdd:atd-58-a03
 - urn: acc:pi-atdd:atd-58-a04
+- urn: acc:pi-atdd:too-8-ac-02
 desired_outcomes:
 - urn: desired-outcome:pi-atdd:E010
