@@ -138,6 +138,141 @@ acceptances:
     capability: pi-atdd
     feature: deliver-guidance
 - identity:
+    urn: acc:pi-atdd:too-23-ac-01
+    id: AC-INTEGRATION-204
+    purpose: Same rules are fully delivered once per task and later file edits receive a short reference
+    phase: GREEN
+  harness:
+    type: integration
+    category: integration
+    language_hint: typescript
+  given:
+    abstract:
+    - a task edits three files with the same activated rules
+  when:
+    abstract: the edits are made
+    action: invoke
+    target: piAtdd
+  then:
+    abstract:
+    - each rule appears in full once and later files carry only one-line references
+    assertions:
+    - type: equals
+      target: acceptance acc:pi-atdd:too-23-ac-01 proof result
+      value: true
+  signal: {}
+  metadata:
+    capability: pi-atdd
+    feature: deliver-guidance
+- identity:
+    urn: acc:pi-atdd:too-23-ac-02
+    id: AC-INTEGRATION-205
+    purpose: Guidance-only edits proceed with guidance attached while strict detector violations are refused
+    phase: GREEN
+  harness:
+    type: integration
+    category: integration
+    language_hint: typescript
+  given:
+    abstract:
+    - an edit activates guidance and may contain a strict detector violation
+  when:
+    abstract: it is submitted
+    action: invoke
+    target: piAtdd
+  then:
+    abstract:
+    - a safe edit is applied on the first attempt with guidance on its result and a strict violation is refused
+    assertions:
+    - type: equals
+      target: acceptance acc:pi-atdd:too-23-ac-02 proof result
+      value: true
+  signal: {}
+  metadata:
+    capability: pi-atdd
+    feature: deliver-guidance
+- identity:
+    urn: acc:pi-atdd:too-23-ac-03
+    id: AC-INTEGRATION-206
+    purpose: Agent-facing pages omit provenance details while the evidence log retains them
+    phase: GREEN
+  harness:
+    type: integration
+    category: integration
+    language_hint: typescript
+  given:
+    abstract:
+    - preflight or post-edit reasoning is rendered for an agent
+  when:
+    abstract: the page is rendered
+    action: invoke
+    target: piAtdd
+  then:
+    abstract:
+    - agent-facing text excludes canonical paths, hashes, and trigger proofs
+    assertions:
+    - type: equals
+      target: acceptance acc:pi-atdd:too-23-ac-03 proof result
+      value: true
+  signal: {}
+  metadata:
+    capability: pi-atdd
+    feature: deliver-guidance
+- identity:
+    urn: acc:pi-atdd:too-23-ac-04
+    id: AC-INTEGRATION-207
+    purpose: Role filtering excludes reviewer-only guidance from coders but preserves reviewer delivery
+    phase: GREEN
+  harness:
+    type: integration
+    category: integration
+    language_hint: typescript
+  given:
+    abstract:
+    - role-specific rules activate
+  when:
+    abstract: coder and reviewer sessions receive guidance
+    action: invoke
+    target: piAtdd
+  then:
+    abstract:
+    - reviewer-only rules reach reviewer sessions and not coder sessions
+    assertions:
+    - type: equals
+      target: acceptance acc:pi-atdd:too-23-ac-04 proof result
+      value: true
+  signal: {}
+  metadata:
+    capability: pi-atdd
+    feature: deliver-guidance
+- identity:
+    urn: acc:pi-atdd:too-23-ac-05
+    id: AC-INTEGRATION-208
+    purpose: IQ-105-style replay limits preflight text to one quarter of baseline volume
+    phase: GREEN
+  harness:
+    type: integration
+    category: integration
+    language_hint: typescript
+  given:
+    abstract:
+    - an IQ-105-style multi-file fixture is replayed
+  when:
+    abstract: preflight text volume is measured
+    action: invoke
+    target: piAtdd
+  then:
+    abstract:
+    - ATDD preflight text is at most 25 percent of baseline volume
+    assertions:
+    - type: equals
+      target: acceptance acc:pi-atdd:too-23-ac-05 proof result
+      value: true
+  signal: {}
+  metadata:
+    capability: pi-atdd
+    feature: deliver-guidance
+- identity:
     urn: acc:pi-atdd:E001-UNIT-001
     id: AC-UNIT-001
     purpose: Real Pi extension discovery

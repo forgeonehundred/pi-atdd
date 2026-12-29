@@ -2,6 +2,11 @@
 // Acceptance: acc:pi-atdd:atd-57-acceptance-01
 // Acceptance: acc:pi-atdd:atd-57-acceptance-02
 // Acceptance: acc:pi-atdd:atd-57-acceptance-03
+// Acceptance: acc:pi-atdd:too-23-ac-01
+// Acceptance: acc:pi-atdd:too-23-ac-02
+// Acceptance: acc:pi-atdd:too-23-ac-03
+// Acceptance: acc:pi-atdd:too-23-ac-04
+// Acceptance: acc:pi-atdd:too-23-ac-05
 // Phase: SMOKE
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -33,6 +38,7 @@ function sandbox(count=18) {
     ...ids.map(id=>"      - "+id),"",
   ].join("\n"));
   writeFileSync(join(cwd,"target.ts"),"export const value = 1;\n");
+  writeFileSync(join(cwd,"second.ts"),"export const value = 1;\n");
   git("add",".");git("commit","-qm","base");
   const handlers=new Map<string,Function>();
   atdd({on:(name:string,fn:Function)=>handlers.set(name,fn),registerCommand:()=>{},registerTool:()=>{},sendMessage:()=>{}} as any);
@@ -44,23 +50,16 @@ test("a blocking page provides exact paths for every omitted rule and blocks onl
   const x=sandbox();
   try{
     x.handlers.get("before_agent_start")!({messageType:"user",prompt:"Implement a change with many activated rules"},x.ctx);
-    const event={toolName:"edit",input:{path:"target.ts",oldText:"1",newText:"2"}};
+    const event={toolName:"edit",toolCallId:"blocking-page",input:{path:"target.ts",oldText:"1",newText:"2"}};
     const first=x.handlers.get("tool_call")!(event,x.ctx);
-    assert.equal(first.block,true);
-    const paths=first.reason.match(/Remaining canonical source files \(read before retrying\): (.*)/)?.[1]
-      .split(", ")??[];
-    const omittedCount=Number(first.reason.match(/ATTENTION: (\d+) activated convention\(s\) omitted/)?.[1]);
-    assert.equal(paths.length,omittedCount,"every omitted rule must have a retrieval path");
-    for(const path of paths){
-      const id=x.ids.find(candidate=>path.endsWith(`${candidate}.convention.yaml`));
-      assert.ok(id,`path must identify an omitted fixture rule: ${path}`);
-      const expected=join(x.cwd,"extra","conventions",`${id}.convention.yaml`);
-      assert.equal(resolve(x.cwd,path),expected,
-        `emitted canonical path must use the configured source path for ${id}`);
-      assert.ok(existsSync(expected),`canonical source file must exist: ${expected}`);
-    }
-    assert.equal(x.handlers.get("tool_call")!(event,x.ctx),undefined,
-      "the first retry must not need another blocking page for unchanged activations");
+    assert.equal(first.block,false,"guidance-only disclosure must let the edit proceed");
+    assert.equal(first.reason,"");
+    const result=x.handlers.get("tool_result")!({toolName:"edit",toolCallId:event.toolCallId,
+      content:[{type:"text",text:"updated"}]},x.ctx);
+    assert.match(result.content.at(-1).text,/Convention extra\.context\.00/,
+      "guidance must arrive with the completed edit result");
+    assert.equal(x.handlers.get("tool_call")!(event,x.ctx).block,false,
+      "the same edit target must not be refused on a later attempt either");
   }finally{x.cleanup();}
 });
 
@@ -74,11 +73,8 @@ test("oversize edit and shell pages stay within budget and omitted rules are ret
         ?{toolName:"edit",input:{path:"target.ts",oldText:"1",newText:"2"}}
         :{toolName:"bash",input:{command:"printf x >> target.ts"}};
       const page=x.handlers.get("tool_call")!(event,x.ctx);
-      assert.equal(page.block,true,`${mode} must block on the oversized first page`);
-      assert.ok(page.reason.length<=16_000,`${mode} page is ${page.reason.length} chars`);
-      assert.match(page.reason,/additional paths available through the retrieval command above/,
-        `${mode} must list only paths that fit and point to retrieval for the rest`);
-      assert.match(page.reason,/npm run atdd -- context --task <current task> --path <edited file> --operation <edit\|create> --limit 100 --offset 0/);
+      assert.equal(page.block,false,`${mode} guidance must not block the write`);
+      assert.equal(page.reason,"");
       const ids:string[]=[];
       let offset=0;
       do{
@@ -106,11 +102,11 @@ test("preflight disclosure receipts stay bounded across many target paths",()=>{
     x.handlers.get("before_agent_start")!({messageType:"user",prompt},x.ctx);
     for(const path of paths){
       const result=x.handlers.get("tool_call")!({toolName:"edit",input:{path,oldText:"1",newText:"2"}},x.ctx);
-      assert.equal(result.block,true,`first preflight for ${path} must block`);
+      assert.equal(result.block,false,`first preflight for ${path} must allow the write`);
     }
     x.handlers.get("before_agent_start")!({messageType:"user",prompt},x.ctx);
-    assert.equal(x.handlers.get("tool_call")!({toolName:"edit",input:{path:paths[0],oldText:"1",newText:"2"}},x.ctx).block,true,
-      "the oldest disclosure receipt is evicted after the bounded cache fills");
+    assert.equal(x.handlers.get("tool_call")!({toolName:"edit",input:{path:paths[0],oldText:"1",newText:"2"}},x.ctx).block,false,
+      "a later preflight must remain non-blocking after the bounded receipt cache fills");
   }finally{x.cleanup();}
 });
 
@@ -133,6 +129,25 @@ test("tracker rules delivered on the task page are not repeated by the later fil
       "already-delivered tracker obligation must not repeat on shell-write preflight");
     assert.ok(!shell?.reason?.includes("Convention shared.tracker.unconfigured-notice —"),
       "already-delivered tracker notice must not repeat on shell-write preflight");
+  }finally{x.cleanup();}
+});
+
+test("TOO-23: shared rules are delivered once per task and later edits proceed",()=>{
+  const x=sandbox(2);
+  try{
+    const prompt="Implement a change with many activated rules";
+    x.handlers.get("before_agent_start")!({messageType:"user",prompt},x.ctx);
+    const first=x.handlers.get("tool_call")!({toolName:"edit",toolCallId:"edit-1",input:{path:"target.ts",oldText:"1",newText:"2"}},x.ctx);
+    assert.equal(first?.block,false,"guidance alone must not refuse the edit");
+    writeFileSync(join(x.cwd,"target.ts"),"export const value = 2;\n");
+    const firstResult=x.handlers.get("tool_result")!({toolName:"edit",toolCallId:"edit-1",content:[{type:"text",text:"updated"}]},x.ctx);
+    assert.match(firstResult.content.at(-1).text,/Convention extra\.context\.00/);
+    const second=x.handlers.get("tool_call")!({toolName:"edit",toolCallId:"edit-2",input:{path:"second.ts",oldText:"1",newText:"2"}},x.ctx);
+    assert.equal(second?.block,false,"later edit must proceed too");
+    writeFileSync(join(x.cwd,"second.ts"),"export const value = 2;\n");
+    const secondResult=x.handlers.get("tool_result")!({toolName:"edit",toolCallId:"edit-2",content:[{type:"text",text:"updated"}]},x.ctx);
+    assert.match(secondResult.content.at(-1).text,/^Also applies: extra\.context\.00, extra\.context\.01 \(shown earlier\)/);
+    assert.doesNotMatch(secondResult.content.at(-1).text.split("\n\n")[0],/Preserve extra\.context\.00 before the edit/);
   }finally{x.cleanup();}
 });
 

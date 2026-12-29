@@ -100,14 +100,9 @@ test("PLT-78 t10 reproduction: a bash heredoc edit of a domain module receives t
   try {
     x.start(T2_PROMPT);
     assert.ok(!has(x.delivered, TARGET), "precondition: the task page alone does not carry the domain rule");
-    const before = readFileSync(join(x.cwd, "src/pricing/domain/quote.ts"), "utf8");
     const first = x.tool("bash", { command: T10_COMMAND }, () => writeFileSync(join(x.cwd, "src/pricing/domain/quote.ts"), T10_QUOTE));
-    assert.equal(first.blocked, true, "the shell write must be preflighted like edit/write");
-    assert.match(first.reason!, new RegExp("Convention " + TARGET.replaceAll(".", "\\.") + " —"));
-    assert.equal(readFileSync(join(x.cwd, "src/pricing/domain/quote.ts"), "utf8"), before, "no change before delivery");
-    // Retrying the same command after reading the guidance proceeds (no preflight loop).
-    const retry = x.tool("bash", { command: T10_COMMAND }, () => writeFileSync(join(x.cwd, "src/pricing/domain/quote.ts"), T10_QUOTE));
-    assert.equal(retry.blocked, false);
+    assert.equal(first.blocked, false, "guidance-only shell preflight must let the edit proceed");
+    assert.ok(has(x.delivered, TARGET), "target guidance is attached to the completed shell result");
   } finally { x.cleanup(); }
 });
 
@@ -118,9 +113,9 @@ test("edit/write and bash receive the same rule set for the same target file", (
     const viaEdit = a.tool("write", { path: "src/pricing/domain/quote.ts", content: T10_QUOTE }, () => {});
     const viaBash = b.tool("bash", { command: T10_COMMAND }, () => {});
     const ids = (s: string) => [...s.matchAll(/Convention ([a-z0-9_.-]+) —/g)].map(m => m[1]).sort();
-    assert.equal(viaEdit.blocked, true); assert.equal(viaBash.blocked, true);
-    assert.deepEqual(ids(viaBash.reason!), ids(viaEdit.reason!));
-    assert.ok(ids(viaBash.reason!).includes(TARGET));
+    assert.equal(viaEdit.blocked, false); assert.equal(viaBash.blocked, false);
+    assert.deepEqual(ids(viaBash.content.map((x:any)=>x.text).join("\n")), ids(viaEdit.content.map((x:any)=>x.text).join("\n")));
+    assert.ok(ids(viaBash.content.map((x:any)=>x.text).join("\n")).includes(TARGET));
   } finally { a.cleanup(); b.cleanup(); }
 });
 
@@ -394,8 +389,8 @@ test("review3#3: a bash overwrite of an existing file gets the same rules as the
     }
     const viaWrite = a.tool("write", { path: "src/pricing/domain/quote.ts", content: "x" }, () => {});
     const viaBash = b.tool("bash", { command: "echo changed > src/pricing/domain/quote.ts" }, () => {});
-    assert.equal(viaWrite.blocked, true); assert.equal(viaBash.blocked, true);
-    assert.match(viaBash.reason!, /Convention create\.only —/);
+    assert.equal(viaWrite.blocked, false); assert.equal(viaBash.blocked, false);
+    assert.ok(has(b.delivered, "create.only"), "guidance is delivered with the completed overwrite");
     const append = sandbox();
     try {
       customCatalog(append.cwd, { "create.only": 2 }, ["  - id: creations", "    operations: [create]", "    paths: [\"src/**\"]", "    rules: [create.only]"]);

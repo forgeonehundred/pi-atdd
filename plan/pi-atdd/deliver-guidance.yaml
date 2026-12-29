@@ -23,5 +23,10 @@ acceptance:
 - urn: acc:pi-atdd:atd-57-acceptance-01
 - urn: acc:pi-atdd:atd-57-acceptance-02
 - urn: acc:pi-atdd:atd-57-acceptance-03
+- urn: acc:pi-atdd:too-23-ac-01
+- urn: acc:pi-atdd:too-23-ac-02
+- urn: acc:pi-atdd:too-23-ac-03
+- urn: acc:pi-atdd:too-23-ac-04
+- urn: acc:pi-atdd:too-23-ac-05
 desired_outcomes:
 - urn: desired-outcome:pi-atdd:E002

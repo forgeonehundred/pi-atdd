@@ -146,6 +146,8 @@ export default function atdd(pi:ExtensionAPI):void {
   const taskPending=new Set<string>();
   const PREFLIGHT_DISCLOSURE_CAP=256;
   const preflightDisclosures=new Map<string,string>();
+  const taskPreflightDisclosures=new Map<string,string>();
+  const pendingPreflightResults=new Map<string,string[]>();
   const crossScopeDelivered=new Set(["shared.tracker.issue-mandatory","shared.tracker.unconfigured-notice"]);
   const deliveredAcrossScopes=new Set<string>();
   const pageReceipts=new Map<string,{item:Pending;result:ReturnType<ReasoningSession["observe"]>;page:RenderedPage}>();
@@ -273,7 +275,7 @@ export default function atdd(pi:ExtensionAPI):void {
   function reset(preserveTaskPages=false):void{
     reasoning=undefined;delivered.clear();unresolvedPaths.clear();observationWarning=false;
     pageReceipts.clear();
-    if(!preserveTaskPages){pendingPostTool.clear();taskKnown.clear();taskPending.clear();preflightDisclosures.clear();deliveredAcrossScopes.clear();postQueueOverflow=0;}
+    if(!preserveTaskPages){pendingPostTool.clear();taskKnown.clear();taskPending.clear();preflightDisclosures.clear();taskPreflightDisclosures.clear();pendingPreflightResults.clear();deliveredAcrossScopes.clear();postQueueOverflow=0;}
   }
   function ensure(cwd:string):ReasoningSession{
     if(!catalog||cwdKey!==cwd){
@@ -413,7 +415,11 @@ export default function atdd(pi:ExtensionAPI):void {
       if(!newTask&&!fresh.length&&!overflow)return;
       const page=renderReasonedPage(result,fresh,12_000);
       recordActualDelivery(result,page);
-      for(const id of page.emittedIds)taskPending.delete(id);
+      for(const id of page.emittedIds){
+        taskPending.delete(id);
+        const activation=result.activations.find(item=>item.id===id);
+        if(activation)taskPreflightDisclosures.set(id,digest(JSON.stringify(activation.proof).replaceAll(result.scope,"<scope>")));
+      }
       if(newTask)recordReasoned(ctx.cwd,"task_start","task",undefined,result,fresh,page,started);
       const notice=overflow?"\nATDD task guidance queue overflow: "+overflow+
         " activated rule(s) exceed the 256-rule limit and are not queued. Inspect all applicable rules with atdd context --task <current task> --limit <count> --offset <offset>.":"";
@@ -429,7 +435,7 @@ export default function atdd(pi:ExtensionAPI):void {
   }
   /** Same preflight for a governed path whether it is edited via edit/write or the shell. */
   function preflightPath(cwd:string,path:string,operation:"edit"|"create",provenance:string,
-    budget:number,blockUnknown:boolean,sourceText?:string):{block:true;reason:string}|undefined{
+    budget:number,blockUnknown:boolean,sourceText?:string,toolCallId?:string):{block:boolean;reason:string}|undefined{
     const started=performance.now();
     try{
       const result=observe(cwd,operation,"pi-event",provenance,path,sourceText);
@@ -443,22 +449,31 @@ export default function atdd(pi:ExtensionAPI):void {
           "\nMandatory graph dependencies unresolved. Do not proceed until authoritative sources are available."};
       }
       const disclosureKey=JSON.stringify([task,path,operation]);
-      const activationSignature=digest(result.activations.map(a=>({id:a.id,
-        proof:JSON.stringify(a.proof).replaceAll(result.scope,"<scope>")})));
-      if(preflightDisclosures.get(disclosureKey)===activationSignature)return;
-      if(fresh.length){
-        const prefix="ATDD contextual preflight for "+path+"; read reasoning before retrying:\n\n";
-        const page=renderReasonedPage(result,fresh,budget-prefix.length,true);
+      const signatures=new Map(result.activations.map(a=>[a.id,digest(JSON.stringify(a.proof).replaceAll(result.scope,"<scope>"))]));
+      const freshForTask=result.activations.filter(a=>taskPreflightDisclosures.get(a.id)!==signatures.get(a.id));
+      if(preflightDisclosures.get(disclosureKey)===digest([...signatures]))return {block:false,reason:""};
+      if(freshForTask.length){
+        const prefix="ATDD contextual preflight for "+path+":\n\n";
+        const page=renderReasonedPage(result,freshForTask.map(a=>a.id),budget-prefix.length,false);
         recordActualDelivery(result,page);
-        recordReasoned(cwd,"pre_edit",operation,path,result,fresh,page,started);
+        recordReasoned(cwd,"pre_edit",operation,path,result,freshForTask.map(a=>a.id),page,started);
+        if(toolCallId&&page.text){
+          const pending=pendingPreflightResults.get(toolCallId)??[];
+          pending.push(prefix+page.text);
+          pendingPreflightResults.set(toolCallId,pending);
+        }
+        for(const id of page.emittedIds)taskPreflightDisclosures.set(id,signatures.get(id)!);
         if(page.omittedIds.length&&page.emittedIds.length){
           if(!preflightDisclosures.has(disclosureKey)&&preflightDisclosures.size>=PREFLIGHT_DISCLOSURE_CAP){
             const oldest=preflightDisclosures.keys().next().value;
             if(oldest!==undefined)preflightDisclosures.delete(oldest);
           }
-          preflightDisclosures.set(disclosureKey,activationSignature);
+          preflightDisclosures.set(disclosureKey,digest([...signatures]));
         }
-        return {block:true,reason:prefix+page.text};
+      }else if(toolCallId&&result.activations.length){
+        const names=result.activations.map(a=>a.id);
+        recordActualDelivery(result,{text:"",emittedIds:names,omittedIds:[]});
+        pendingPreflightResults.set(toolCallId,["Also applies: "+names.join(", ")+" (shown earlier)"]);
       }
       recordReasoned(cwd,"pre_edit",operation,path,result,fresh,undefined,started);
       if(blockUnknown&&result.status==="unknown"&&!unresolvedPaths.has(result.scope)){
@@ -466,7 +481,7 @@ export default function atdd(pi:ExtensionAPI):void {
         return {block:true,reason:renderReasonedPage(result,undefined,4_000).text+
           "\nInspect canonical rules before retrying; this gap does not certify compliance."};
       }
-      return undefined;
+      return {block:false,reason:""};
     }catch(error){
       record(cwd,{point:"pre_edit",operation,pathCategory:activationPathCategory(path),
         outcome:"error",reasonCode:"reasoner_error",durationMs:performance.now()-started});
@@ -618,19 +633,19 @@ export default function atdd(pi:ExtensionAPI):void {
         if(byPath.get(p)!=="create")byPath.set(p,op);
       }
       const targets=[...byPath.keys()];
-      const shellHeader="ATDD shell-write preflight: this command writes "+targets.join(", ")+". Read the reasoning, then retry the command.\n\n";
+      const shellHeader="ATDD shell-write preflight checked these targets: "+targets.join(", ")+". Any guidance is attached to the tool result.\n\n";
       const reasons:string[]=[];
       let remaining=16_000-shellHeader.length; // Include the shell wrapper in the output budget.
       try{
         for(const path of targets){
           if(remaining<2_500)break; // targets not yet delivered are preflighted on retry
           const r=preflightPath(ctx.cwd,path,byPath.get(path)!,"Pi pre-shell tool_call (static write target)",
-            remaining,false,sourceFor(ctx.cwd,path));
-          if(r){reasons.push(r.reason);remaining-=r.reason.length+2;}
+            remaining,false,sourceFor(ctx.cwd,path),event.toolCallId);
+          if(r?.block){reasons.push(r.reason);remaining-=r.reason.length+2;}
         }
       }catch(e){reset();return {block:true,reason:"ATDD rule activation failed: "+String(e)};}
       if(reasons.length)return {block:true,reason:shellHeader+reasons.join("\n\n")};
-      return;
+      return {block:false,reason:""};
     }
     if(event.toolName!=="edit"&&event.toolName!=="write")return;
     const input=event.input as {path?:unknown;content?:unknown;oldText?:unknown;newText?:unknown};
@@ -646,7 +661,7 @@ export default function atdd(pi:ExtensionAPI):void {
     }
     try{
       return preflightPath(ctx.cwd,path,event.toolName==="write"?"create":"edit",
-        "Pi pre-edit tool_call",16_000,true,sourceFor(ctx.cwd,path,input)); // PLT-96: same budget as the shell path (parity test)
+        "Pi pre-edit tool_call",16_000,true,sourceFor(ctx.cwd,path,input),event.toolCallId); // PLT-96: same budget as the shell path (parity test)
     }catch(e){reset();return {block:true,reason:"ATDD rule activation failed: "+String(e)};}
   });
   const READ_ONLY_TOOLS=new Set(["read","ls","find","grep"]);
@@ -767,6 +782,8 @@ export default function atdd(pi:ExtensionAPI):void {
   pi.on("tool_result",(event,ctx)=>{
     if(!ctx.isProjectTrusted()||!active(ctx.cwd))return;
     let texts:string[];
+    const preflight=event.toolCallId?pendingPreflightResults.get(event.toolCallId)??[]:[];
+    if(event.toolCallId)pendingPreflightResults.delete(event.toolCallId);
     // PLT-126: read-only tools never carry pending redelivery. Large fast-forward
     // deltas are summarized once instead of paging each changed file.
     try{texts=READ_ONLY_TOOLS.has(event.toolName)?summarizeReadOnlyChanges(ctx.cwd,event.toolName):drainPending(ctx.cwd);}catch{texts=[];}
@@ -774,6 +791,7 @@ export default function atdd(pi:ExtensionAPI):void {
       if(event.toolCallId)reconciledCalls.add(event.toolCallId);
       texts.push(...reconcile(ctx.cwd,event.toolName));
     }
+    texts=[...preflight,...texts];
     if(!texts.length)return;
     texts=capTexts(texts);
     return {content:[...(event.content??[]),{type:"text" as const,text:texts.join("\n\n")}]};
