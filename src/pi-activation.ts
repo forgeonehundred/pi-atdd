@@ -297,9 +297,10 @@ export default function atdd(pi:ExtensionAPI):void {
   const scopeFor=(path?:string)=>"pi-run:"+serial+":"+(path?"file:"+path:"task");
   const currentRevision=()=>observedRepo?.revision??undefined;
   function observe(cwd:string,operation:"task"|"edit"|"create"|"review",
-    origin:ContextObservation["origin"],provenance:string,path?:string,sourceText?:string){
+    origin:ContextObservation["origin"],provenance:string,path?:string,sourceText?:string,actorRole?:string){
     const result=ensure(cwd).observe({
-      scope:scopeFor(path),task:task||"unknown task",path,sourceText,operation,origin,provenance,
+      scope:scopeFor(path),task:task||"unknown task",path,sourceText,operation,origin,provenance,actorRole,
+      ...(actorRole === "reviewer" ? {additionalOperations:["review" as const]} : {}),
       ...(currentRevision()?{revision:currentRevision()}:{}),
     });
     return trackerConfigured?{...result,activations:result.activations.filter(a=>
@@ -403,7 +404,13 @@ export default function atdd(pi:ExtensionAPI):void {
     }
     const started=performance.now();
     try{
-      const result=observe(ctx.cwd,"task","pi-event","Pi before_agent_start");
+      // Role selects guidance only. Never infer it from prompt or attention environment.
+      let reviewer=false;
+      try { reviewer=!!executionSeat && executionSeat.owns(ctx) && executionSeat.current().binding.seatAddress.startsWith("reviewer."); }
+      catch { reviewer=false; }
+      const result=reviewer
+        ? observe(ctx.cwd,"task","trusted-work-provider","verified execution seat",undefined,undefined,"reviewer")
+        : observe(ctx.cwd,"task","pi-event","Pi before_agent_start");
       const activeIds=new Set(result.activations.map(a=>a.id));
       for(const id of taskKnown.keys())if(!activeIds.has(id)){taskKnown.delete(id);taskPending.delete(id);}
       const added:string[]=[];

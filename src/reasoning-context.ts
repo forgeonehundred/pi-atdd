@@ -16,7 +16,7 @@ export type Origin = "pi-event" | "repository-observation" | "trusted-work-provi
 export type ContextObservation = {
   scope: string; task: string; operation: Operation;
   path?: string; sourceText?: string; phase?: Phase; revision?: string;
-  actorRole?: string; acceptance?: string;
+  actorRole?: string; acceptance?: string; additionalOperations?: Operation[];
   origin: Origin; provenance: string;
 };
 export type Activation = {
@@ -175,7 +175,7 @@ export class ReasoningSession {
       throw new Error("unsupported observation provenance");
     if (ob.sourceText !== undefined && (!ob.path || typeof ob.sourceText !== "string"))
       throw new Error("source evidence requires an observed file path");
-    if (ob.origin !== "trusted-work-provider" && (ob.actorRole !== undefined || ob.phase !== undefined || ob.acceptance !== undefined))
+    if (ob.origin !== "trusted-work-provider" && (ob.actorRole !== undefined || ob.phase !== undefined || ob.acceptance !== undefined || ob.additionalOperations !== undefined))
       throw new Error("authority, phase and acceptance require trusted provider evidence");
     const entries = new Map<string, Fact>();
     const add = (predicate: string, args: string[], detail = ob.provenance) => {
@@ -184,6 +184,10 @@ export class ReasoningSession {
     };
     add("task", [ob.scope, ob.task.slice(0, 1000)]);
     add("operation", [ob.scope, ob.operation]);
+    for (const operation of ob.additionalOperations ?? []) {
+      if (!["task", "create", "edit", "review"].includes(operation)) throw new Error("invalid additional operation");
+      add("operation", [ob.scope, operation]);
+    }
     if (ob.path) {
       add("file", [ob.scope, ob.path], "path:" + ob.path + " observed by " + ob.provenance);
       const layer = roleOfPath(this.profile, ob.path); // role-level fact: the stack's local layer names never reach the rules
@@ -199,8 +203,11 @@ export class ReasoningSession {
     if (ob.revision) add("revision", [ob.scope, ob.revision], "revision:" + ob.revision);
 
     for (const selector of this.selectors) {
-      if (selector.operations?.length && !selector.operations.includes(ob.operation)) continue;
+      if (selector.operations?.length && ![ob.operation, ...(ob.additionalOperations ?? [])].some(op => selector.operations!.includes(op))) continue;
+      if (selector.actor_roles?.length && (!ob.actorRole || !selector.actor_roles.includes(ob.actorRole))) continue;
+      const roleOnly = selector.actor_roles?.length && !selector.terms?.length && !selector.paths?.length && !selector.always;
       const matches = [
+        ...(roleOnly ? ["actor_role:" + ob.actorRole] : []),
         ...(selector.terms ?? []).filter(term => termMatches(ob.task, term))
           .map(term => "term:" + term),
         ...(ob.path ? (selector.paths ?? []).filter(pattern => matchesGlob(ob.path!, pattern))

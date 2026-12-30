@@ -43,6 +43,7 @@ export type Catalog = {
 export type Selector = {
   id: string; rules: string[]; operations?: string[];
   paths?: string[]; terms?: string[]; always?: boolean;
+  actor_roles?: string[];
   /** PLT-84: roles (domain, application, ...) resolved to path globs through the active structure profile. */
   roles?: string[];
   /** ATD-45: profile roots (source, plan, test, e2e) resolved to `<root>/**` through the active structure profile. */
@@ -361,11 +362,18 @@ export function validateSelectors(catalog: Catalog, selectors: Selector[]): void
   for (const item of selectors) {
     if (typeof item?.id !== "string" || !item.id || ids.has(item.id)) throw new GraphError("duplicate/missing selector ID");
     ids.add(item.id);
+    for (const field of Object.keys(item)) {
+      if (!["id", "rules", "operations", "paths", "terms", "always", "roles", "roots", "actor_roles"].includes(field))
+        throw new GraphError(item.id + ": unknown selector field " + field);
+    }
+    if (item.actor_roles !== undefined && (!Array.isArray(item.actor_roles) || !item.actor_roles.length ||
+      !item.actor_roles.every(role => ["reviewer", "worker", "coach"].includes(role))))
+      throw new GraphError(item.id + ": invalid actor_roles");
     if (!Array.isArray(item.rules) || !item.rules.length) throw new GraphError(item.id + ": missing rules");
     for (const rule of item.rules) {
       if (!catalog.rules.has(canonicalRuleId(catalog, rule))) throw new GraphError(item.id + ": unknown rule " + rule);
     }
-    if (!item.always && !item.paths?.length && !item.terms?.length)
+    if (!item.always && !item.paths?.length && !item.terms?.length && !item.actor_roles?.length)
       throw new GraphError(item.id + ": selector has no activation predicate");
     for (const field of ["paths", "terms", "operations"] as const) {
       const values = item[field];
@@ -381,6 +389,8 @@ export function resolveContext(catalog: Catalog, selectors: Selector[], task: st
   if (!Number.isInteger(offset) || offset < 0) throw new GraphError("invalid offset");
   const reasons = new Map<string, Set<string>>(), selected = new Set<string>();
   for (const item of selectors) {
+    // This legacy API has no trusted role input; role-constrained selectors fail closed.
+    if (item.actor_roles?.length) continue;
     if (item.operations?.length && !item.operations.includes(operation)) continue;
     const evidence = [
       ...paths.flatMap(path => (item.paths || []).filter(pattern => matchesGlob(path, pattern)).map(p => "path:" + p)),
