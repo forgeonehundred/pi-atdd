@@ -76,6 +76,22 @@ test("TOO-5: only the owned reviewer seat receives the candidate policy, and fil
   } finally { rmSync(cwd, { recursive: true, force: true }); }
 });
 
+test("TOO-5: the pinned package confines reviewer policy to owned reviewer seats", () => {
+  const cwd = mkdtempSync(join(tmpdir(), "too-5-pinned-"));
+  try {
+    execFileSync("git", ["init", "-q"], { cwd });
+    writeFileSync(join(cwd, "file.ts"), "export const x = 1;\n");
+    execFileSync("git", ["add", "."], { cwd });
+    execFileSync("git", ["-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "fixture"], { cwd });
+    const reviewer = run(cwd, "reviewer.real@project", "reviewer");
+    const worker = run(cwd, "worker.real@project", "worker");
+    for (const id of reviewRules) {
+      assert.ok(!worker.start.includes(id), "worker must not receive " + id);
+      assert.ok(reviewer.start.includes(id), "reviewer must receive " + id);
+    }
+  } finally { rmSync(cwd, { recursive: true, force: true }); }
+});
+
 test("TOO-5: malformed actor roles and unknown selector fields fail closed", () => {
   const cwd = fixture();
   try {
