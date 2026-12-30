@@ -119,7 +119,7 @@ jobs:
           node --experimental-strip-types experiments/weak-model-pi-jj/assess.mjs
       - name: Upload evidence (no model credentials used)
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: weak-model-two-agent-evidence
           path: |
