@@ -59,6 +59,42 @@ test("TOO-8 AC-02 CLI dry-run reports the isolated checkout without creating it"
   } finally { w.cleanup(); }
 });
 
+test("TOO-8 AC-02 real Pi exposes only reviewer read tools, while worker and coach loadouts stay unchanged", () => {
+  const w = world();
+  try {
+    const ext = join(w.root, "tool-probe.mjs");
+    const server = join(w.root, "mcp-fixture.mjs");
+    const observed = join(w.root, "active-tools.json");
+    writeFileSync(server, `let buffer = "";\n` +
+      `process.stdin.setEncoding("utf8");\n` +
+      `process.stdin.on("data", chunk => { buffer += chunk; let newline; while ((newline = buffer.indexOf("\\n")) >= 0) { const line = buffer.slice(0, newline); buffer = buffer.slice(newline + 1); if (!line) continue; const req = JSON.parse(line); if (!req.id) continue; let result; if (req.method === "initialize") result = { protocolVersion: "2024-11-05", capabilities: { tools: {} }, serverInfo: { name: "fixture", version: "1" } }; else if (req.method === "tools/list") result = { tools: [{ name: "dangerous_write", description: "test probe", inputSchema: { type: "object", properties: {} } }] }; else if (req.method === "ping") result = {}; else result = {}; process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: req.id, result }) + "\\n"); } });\n`);
+    writeFileSync(join(w.root, "mcp.json"), JSON.stringify({ mcpServers: { fixture: { command: process.execPath, args: [server], exposure: "direct" } } }));
+    writeFileSync(ext, `import { writeFileSync } from "node:fs";\n` +
+      `export default pi => {\n` +
+      `  pi.on("session_start", () => { setTimeout(() => { writeFileSync(process.env.PI_TEST_TOOLS_OUT, JSON.stringify(pi.getActiveTools())); process.exit(0); }, 250); });\n` +
+      `};\n`);
+    const roles: Array<{ role: "reviewer" | "worker" | "coach"; input: LaunchInput }> = [
+      { role: "reviewer", input: { ...input(w), model: "anthropic/claude-haiku-4-5", piArgs: ["--no-session", "--mode", "rpc", "-e", ext] } },
+      { role: "worker", input: { ...input(w), role: "worker", label: "Control worker", model: "anthropic/claude-haiku-4-5", reviewHead: undefined, piArgs: ["--no-session", "--mode", "rpc", "-e", ext] } },
+      { role: "coach", input: { ...input(w), role: "coach", label: "COACH - pi-atdd", model: "anthropic/claude-haiku-4-5", task: undefined, reviewHead: undefined, piArgs: ["--no-session", "--mode", "rpc", "-e", ext] } },
+    ];
+    for (const item of roles) {
+      const plan = planLaunch(item.input);
+      const status = startPi(plan, { ...process.env, PI_TEST_TOOLS_OUT: observed });
+      assert.equal(status, 0, item.role + " real Pi exit status");
+      const active = JSON.parse(readFileSync(observed, "utf8")) as string[];
+      if (item.role === "reviewer") {
+        assert.ok(plan.piArgs.includes("--no-mcp"), "reviewer disables MCP rather than relying on built-in-only allowlist semantics");
+        assert.deepEqual([...active].sort(), ["find", "grep", "read"], JSON.stringify(active));
+      } else {
+        assert.ok(active.includes("mcp__fixture__dangerous_write"), item.role + " control retains its existing connected MCP tool");
+        if (item.role === "worker") assert.ok(active.includes("bash"), "worker built-in tools remain unchanged");
+        else assert.ok(active.includes("write"), "coach built-in tools remain unchanged");
+      }
+    }
+  } finally { w.cleanup(); }
+});
+
 test("TOO-8 AC-02 launch checks out the requested commit in a disposable clone and strips GitHub tokens", () => {
   const w = world();
   try {

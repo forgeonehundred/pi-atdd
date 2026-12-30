@@ -161,7 +161,7 @@ export function planLaunch(input: LaunchInput, deps: LaunchDeps = defaultDeps, p
     role: role as LaunchRole,
     cwd: reviewCheckout ? join(tmpdir(), "pi-atdd-review-" + deps.id()) : resolve(text(input.cwd) ?? "."),
     reviewCheckout,
-    piArgs: [...margs, ...(role === "reviewer" ? ["--tools", "read,grep,find"] : []),
+    piArgs: [...margs, ...(role === "reviewer" ? ["--tools", "read,grep,find", "--no-mcp"] : []),
       ...(role === "worker" || role === "reviewer" ? ["--exclude-tools", "mcp__wispr*,mcp__granola*,mcp__google*"] : []),
       "--name", label!, ...sessionArgs, ...(input.piArgs ?? [])],
     env, sessionId, executionId, seatAddress, modelId,
