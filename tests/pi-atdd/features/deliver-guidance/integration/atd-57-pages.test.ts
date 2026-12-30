@@ -4,7 +4,6 @@
 // Acceptance: acc:pi-atdd:atd-57-acceptance-03
 // Acceptance: acc:pi-atdd:too-23-ac-01
 // Acceptance: acc:pi-atdd:too-23-ac-02
-// Acceptance: acc:pi-atdd:too-23-ac-03
 // Acceptance: acc:pi-atdd:too-23-ac-04
 // Acceptance: acc:pi-atdd:too-23-ac-05
 // Phase: SMOKE

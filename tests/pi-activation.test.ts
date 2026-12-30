@@ -38,8 +38,8 @@ test("Pi delivers typed graph reasoning automatically at task start and first ed
   try {
     const initial=x.handlers.get("before_agent_start")!({messageType:"user",prompt:"Implement authorization"},x.ctx);
     assert.match(initial.message.content,/coder\.security\.missing-auth/);
-    assert.match(initial.message.content,/Canonical source:/);
-    assert.match(initial.message.content,/Original guidance:/);
+    assert.doesNotMatch(initial.message.content,/Canonical source:|Pinned provenance SHA-256:|Trigger proof:/);
+    assert.match(initial.message.content,/Call the guard first/);
     assert.equal(x.handlers.get("before_agent_start")!({messageType:"extension",prompt:""},x.ctx),undefined,
       "same task facts should not inject redundant reasoning every run");
     const event={toolName:"edit",input:{path:"src/orders/routes/create.ts"}};

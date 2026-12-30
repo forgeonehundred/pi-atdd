@@ -108,7 +108,7 @@ test("MI-001 non-ATDD repo: plain via the tool, no confirmation, announced in on
     assert.match(announced[0]!, /plain/);
     assert.match(announced[0]!, /scratchpad/);
     assert.equal(announced[0]!.includes("\n"), false);
-    assert.deepEqual(s.entries.map(e => [e.type, e.data.mode, e.data.outcome]), [["pi-atdd-mode", "plain", "switched"]]);
+    assert.deepEqual(s.entries.filter(e => e.type === "pi-atdd-mode").map(e => [e.type, e.data.mode, e.data.outcome]), [["pi-atdd-mode", "plain", "switched"]]);
   } finally { r.cleanup(); }
 }));
 

@@ -184,6 +184,12 @@ export default function atdd(pi:ExtensionAPI):void {
   function recordReasoned(cwd:string,point:ActivationPoint,operation:"task"|"edit"|"create",
     path:string|undefined,result:ReturnType<ReasoningSession["observe"]>,
     fresh:readonly string[],page:RenderedPage|undefined,started:number):void{
+    if(page?.emittedIds.length && typeof pi.appendEntry==="function"){
+      const emitted=new Set(page.emittedIds);
+      pi.appendEntry("pi-atdd-evidence",{point,operation,activations:result.activations.filter(a=>emitted.has(a.id)).map(a=>({
+        id:a.id,source:a.convention.file,digest:result.provenance.find(p=>p.id===a.convention.source)?.digest??null,proof:a.proof,
+      }))});
+    }
     record(cwd,{point,operation,pathCategory:activationPathCategory(path),outcome:result.status,
       reasonCode:result.status==="incomplete"?"mandatory_dependency_missing":
         result.status==="unknown"?"no_applicability_evidence":"graph_activation",
