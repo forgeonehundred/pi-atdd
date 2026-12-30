@@ -38,7 +38,7 @@ function sandbox(count=24) {
 const delivered=(text:string)=>[...text.matchAll(/Convention (extra\.context\.\d+) —/g)].map(m=>m[1]!);
 
 test("omitted task rules advance across user turns instead of restarting at the top",()=>{
-  const x=sandbox();try{
+  const x=sandbox(180);try{
     const seen=new Set<string>();let first="";
     for(let i=0;i<30&&seen.size<x.ids.length;i++){
       const text=x.start();if(i===0)first=text;
@@ -55,7 +55,7 @@ test("a changed proof for an active rule is delivered once, without repeating un
     assert.match(first,/Convention extra\.context\.00 —/);
     const changed=x.start("urgentcurrent");
     assert.match(changed,/Convention extra\.context\.00 —/);
-    assert.match(changed,/current-rule/);
+    assert.match(changed,/Convention extra\.aaa\.current —/);
     const same=x.start("urgentcurrent");
     assert.doesNotMatch(same,/Convention extra\.context\.00 —/);
   }finally{x.cleanup();}
@@ -107,7 +107,7 @@ test("output cap does not mark hidden changed-file guidance delivered",()=>{
 });
 
 test("post-tool continuation does not claim to block an edit and drains beyond two pages",()=>{
-  const x=sandbox();try{
+  const x=sandbox(24);try{
     x.start();writeFileSync(join(x.cwd,"target.ts"),"export const x=2;\n");
     const first=x.tool(0)??"";assert.match(first,/omitted by budget/);
     assert.doesNotMatch(first,/Retries must receive remaining reasoning before the edit can proceed/);

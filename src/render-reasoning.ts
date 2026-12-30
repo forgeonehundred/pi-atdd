@@ -1,60 +1,23 @@
 /** Bounded, provenance-preserving reasoning packages for Pi agents. */
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { conventionPath } from "./convention-package.ts";
 import { parse } from "yaml";
 import type { Proof } from "./inference.ts";
 import type { Reconciliation, Activation } from "./reasoning-context.ts";
 
-function proofLines(root:Proof,max=8):string[] {
-  const out:string[]=[];
-  const seen=new Set<string>();
-  const walk=(node:Proof,depth:number)=>{
-    if(out.length>=max)return;
-    const indent=" ".repeat(Math.min(depth,5)*2);
-    for(const assertion of node.assertions.slice(0,2)) {
-      if(out.length>=max)return;
-      out.push(indent+"Fact "+node.fact.predicate+"("+node.fact.args.join(", ")+")"+
-        " <- "+assertion.source+(assertion.provenance?" ["+assertion.provenance.slice(0,250)+"]":""));
-    }
-    if(seen.has(node.key)){out.push(indent+"(recursive derivation; refer to complete proof)");return;}
-    seen.add(node.key);
-    for(const derivation of node.derivations.slice(0,2)) {
-      if(out.length>=max)break;
-      out.push(indent+"Derived "+node.fact.predicate+" by "+derivation.rule+
-        " ("+derivation.source+")");
-      derivation.premises.forEach(p=>walk(p,depth+1));
-    }
-    seen.delete(node.key); // shared DAG evidence is not a cycle
-  };
-  walk(root,0);
-  return out.slice(0,max);
-}
 const clip=(text:string,n:number)=>text.length<=n?text:text.slice(0,n)+"… [read full canonical file]";
-function canonicalPath(item:Activation,r:Reconciliation):string {
+function section(item:Activation):string {
   const rule=item.convention;
-  const source=r.provenance.find(p=>p.id===rule.source);
-  return source?join(source.path,rule.file.slice(rule.source.length+1)):rule.file;
-}
-function section(item:Activation, r:Reconciliation):string {
-  const rule=item.convention;
-  const source=r.provenance.find(p=>p.id===rule.source);
-  const path=canonicalPath(item,r);
-  const other = item.requiredPath.slice(0,7).map(edge =>
+  const other=item.requiredPath.slice(0,7).map(edge=>
     "- "+edge.source+" -"+edge.type+"-> "+edge.target+
     " ["+edge.constraint+"]: "+clip(edge.reason,250)).join("\n");
   return [
     "Convention "+item.id+" — "+clip(rule.statement,800),
-    "Canonical source: "+path,
-    "Pinned provenance SHA-256: "+(source?.digest??"UNKNOWN")+"; treatment: "+(rule.disposition??"unspecified"),
     rule.summary?"Rationale: "+clip(rule.summary,520):"",
     rule.guidance?"Original guidance: "+clip(rule.guidance,1400):"No implementation recipe in this rule; consult source.",
     ...rule.exceptions.slice(0,5).map(s=>"Authored exception: "+clip(s,250)),
     other?"Authoritative dependency path:\n"+other:"",
-    "Trigger proof:\n"+proofLines(item.proof,10).map(s=>"  "+clip(s,350)).join("\n"),
-    rule.implementationRef?"Declared detector: "+rule.implementationRef+" (not executed)":"",
-    "Required evidence: relevant acceptance assertions, independently executed tests and "+
-      "observed behavior; context delivery does not establish compliance.",
+    rule.disposition==="strict"&&rule.implementationRef?"Detector not checked locally; CI and review enforce.":"",
   ].filter(Boolean).join("\n");
 }
 /** ATD-45: imperative one-line pointers for the location rules, delivered instead of the full text at edit and create. */
@@ -64,15 +27,8 @@ export function loadPointers(file=conventionPath("selectors/pointers.yaml")):Rec
   return doc.pointers;
 }
 const POINTERS=loadPointers();
-function pointerSection(item:Activation,r:Reconciliation,text:string):string {
-  const rule=item.convention;
-  const source=r.provenance.find(p=>p.id===rule.source);
-  return [
-    "Convention "+item.id+" — "+text,
-    "Canonical source: "+canonicalPath(item,r),
-    "Pinned provenance SHA-256: "+(source?.digest??"UNKNOWN")+"; treatment: "+(rule.disposition??"unspecified"),
-    "[pointer rendering at edit: the reviewer receives the full rule; read the canonical file for exceptions]",
-  ].join("\n");
+function pointerSection(item:Activation,text:string):string {
+  return "Convention "+item.id+" — "+text;
 }
 /** Explicit page receipt; no activation is "delivered" merely because it was
  * requested for rendering. This is a presentation receipt, not proof of reading.
@@ -118,21 +74,8 @@ export function rankActivations(list:readonly Activation[]):Activation[] {
   return [...list].sort((x,y)=>relevance(y)-relevance(x)||(x.id<y.id?-1:x.id>y.id?1:0));
 }
 /** Minimal rendering that still carries the obligation, its source and guidance. */
-function compactSection(item:Activation,r:Reconciliation,budget:number):string {
-  const rule=item.convention;
-  const source=r.provenance.find(p=>p.id===rule.source);
-  const path=canonicalPath(item,r);
-  const head=[
-    "Convention "+item.id+" — "+clip(rule.statement,500),
-    "Canonical source: "+path,
-    "Pinned provenance SHA-256: "+(source?.digest??"UNKNOWN"),
-    "Activation evidence: "+item.reasons.slice(0,4).map(s=>clip(s,120)).join("; "),
-  ].join("\n");
-  const tail="\n[compact rendering under page budget: read the full canonical file]";
-  const room=budget-head.length-tail.length-60;
-  const guidance=rule.guidance&&room>120?"\nOriginal guidance: "+clip(rule.guidance,room):"";
-  const text=head+guidance+tail;
-  return text.length<=budget?text:text.slice(0,Math.max(0,budget-tail.length))+tail;
+function compactSection(item:Activation,budget:number):string {
+  return clip(section(item),budget);
 }
 export function renderReasonedPage(r:Reconciliation,ids?:readonly string[],maxChars=14_000, blocking=false):RenderedPage {
   if(!Number.isInteger(maxChars)||maxChars<1200)
@@ -173,7 +116,7 @@ export function renderReasonedPage(r:Reconciliation,ids?:readonly string[],maxCh
   let text=warnings;
   for(const [i,a] of activations.entries()){
     const pointer=/:file:/.test(r.scope)?POINTERS[a.id]:undefined;
-    const item="\n\n"+(pointer?pointerSection(a,r,pointer):section(a,r));
+    const item="\n\n"+(pointer?pointerSection(a,pointer):section(a));
     if(omittedIds.length) {
       omittedIds.push(a.id); // strict relevance order: never skip a rule to fit a less relevant one
     } else if(text.length+item.length<=maxChars-reserve) {
@@ -181,7 +124,7 @@ export function renderReasonedPage(r:Reconciliation,ids?:readonly string[],maxCh
       emittedIds.push(a.id);
     } else if(i===0&&maxChars-reserve-text.length-2>=MIN_COMPACT) {
       // The most relevant rule is not dropped while a compact rendering fits.
-      text+="\n\n"+compactSection(a,r,maxChars-reserve-text.length-2);
+      text+="\n\n"+compactSection(a,maxChars-reserve-text.length-2);
       emittedIds.push(a.id);
     } else {
       omittedIds.push(a.id);
@@ -194,8 +137,8 @@ export function renderReasonedPage(r:Reconciliation,ids?:readonly string[],maxCh
         "This page does not block edits; consult canonical sources or continue for further guidance.")+
       (!emittedIds.length?" No complete convention fit the budget: use the full canonical source or enlarge context.":"");
     const hint=blocking?"\n\nRetrieve matching rules with: npm run atdd -- context --task <current task> --path <edited file> --operation <edit|create> --limit 100 --offset 0. Continue at each returned nextOffset until it is null.":"";
-    const sources=blocking?activations.filter(a=>omittedIds.includes(a.id)).map(a=>canonicalPath(a,r)):[];
-    const label="\n\nRemaining canonical source files (read before retrying): ";
+    const sources=blocking?omittedIds:[];
+    const label="\n\nRemaining rules (inspect before retrying): ";
     let disclosure=attention;
     if(blocking){
       let listed="",listedCount=0;

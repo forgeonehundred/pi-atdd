@@ -38,17 +38,15 @@ test("Pi delivers typed graph reasoning automatically at task start and first ed
   try {
     const initial=x.handlers.get("before_agent_start")!({messageType:"user",prompt:"Implement authorization"},x.ctx);
     assert.match(initial.message.content,/coder\.security\.missing-auth/);
-    assert.match(initial.message.content,/Canonical source:/);
-    assert.match(initial.message.content,/Original guidance:/);
+    assert.doesNotMatch(initial.message.content,/Canonical source:|Pinned provenance SHA-256:|Trigger proof:/);
+    assert.match(initial.message.content,/Call the guard first/);
     assert.equal(x.handlers.get("before_agent_start")!({messageType:"extension",prompt:""},x.ctx),undefined,
       "same task facts should not inject redundant reasoning every run");
     const event={toolName:"edit",input:{path:"src/orders/routes/create.ts"}};
     const pre=x.handlers.get("tool_call")!(event,x.ctx);
-    assert.equal(pre.block,true);
-    assert.match(pre.reason,/ATDD contextual preflight/);
-    assert.match(pre.reason,/Trigger proof/);
-    // A retry after seeing guidance must not produce an infinite preflight loop.
-    assert.equal(x.handlers.get("tool_call")!(event,x.ctx),undefined);
+    assert.equal(pre.block,false,"guidance alone must not refuse the edit");
+    // Guidance follows the successful tool result, without requiring a retry.
+    assert.equal(x.handlers.get("tool_call")!(event,x.ctx).block,false);
     assert.equal(x.messages.length,0);
   } finally {x.cleanup();}
 });
@@ -141,10 +139,9 @@ test("Pi pre-edit structural evidence and local telemetry work without task keyw
       path:"src/server.ts",content:'Bun.serve({routes:{"/orders":{DELETE:()=>new Response("ok")}}});',
     }};
     const first=x.handlers.get("tool_call")!(event,x.ctx);
-    assert.equal(first.block,true);
-    assert.match(first.reason,/coder\.security\.missing-auth/);
-    assert.equal(x.handlers.get("tool_call")!(event,x.ctx),undefined,
-      "unchanged evidence should not repeatedly block on identical guidance");
+    assert.equal(first.block,false,"guidance alone must not refuse the write");
+    assert.equal(x.handlers.get("tool_call")!(event,x.ctx).block,false,
+      "unchanged evidence should not block on identical guidance");
     const log=readFileSync(activationLogPath(x.cwd),"utf8");
     assert.ok(!log.includes("Make orders cancellable"),"task prompt must not enter telemetry");
     assert.ok(!log.includes("src/server.ts"),"raw path must not enter telemetry");

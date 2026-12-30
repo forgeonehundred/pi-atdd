@@ -106,12 +106,12 @@ test("a reset clears redelivery counts so a later change gets full redelivery",(
     const x=sandbox();
     try{
       x.result("bash","0");
-      burst(x.cwd,8);
+      burst(x.cwd,40);
       x.result("bash","1");
       if(partial)assert.ok(continued(x.result("bash","2"))>0,"first redelivery expected");
       const resumed={...x.ctx,sessionManager:{getBranch:()=>[{type:"message",message:{role:"user",content:[{type:"text",text:"Implement authorization"}]}}]}};
       x.handlers.get("session_tree")!({},resumed);
-      for(let i=0;i<8;i++)writeFileSync(join(x.cwd,"src/orders/routes/f"+i+".ts"),"export const w"+i+" = 9;\n");
+      for(let i=0;i<40;i++)writeFileSync(join(x.cwd,"src/orders/routes/f"+i+".ts"),"export const w"+i+" = 9;\n");
       x.result("bash","3");
       let n=0;
       for(let i=0;i<5;i++)n+=continued(x.result("bash","d"+i));

@@ -35,12 +35,13 @@ type Tool = { name: string; promptGuidelines?: string[]; defaultActive?: boolean
 
 function session(cwd: string, opts: { mode?: string; confirm?: boolean; select?: string } = {}) {
   const handlers = new Map<string, Function>();
+  const commands = new Map<string, Function>();
   const tools = new Map<string, Tool>();
   let activeTools = ["read", "bash", "edit", "write"];
   const notes: string[] = [], confirms: string[] = [], entries: Array<{ type: string; data: any }> = [];
   const p = {
     on: (name: string, fn: Function) => { handlers.set(name, fn); },
-    registerCommand: () => {},
+    registerCommand: (name: string, command: {handler: Function}) => { commands.set(name,command.handler); },
     registerTool: (t: Tool) => { tools.set(t.name, t); if (t.defaultActive !== false) activeTools.push(t.name); },
     getActiveTools: () => [...activeTools],
     setActiveTools: (names: string[]) => { activeTools = [...names]; },
@@ -63,7 +64,8 @@ function session(cwd: string, opts: { mode?: string; confirm?: boolean; select?:
   const edit = async (path: string) => await handlers.get("tool_call")!({ toolName: "edit", input: { path } }, ctx);
   const call = async (params: { mode: string; reason: string }) => await tools.get(TOOL)!.execute("call-1", params, undefined, undefined, ctx);
   const text = (r: any) => r.content.map((c: { text: string }) => c.text).join("\n");
-  return { tools, active: () => activeTools, notes, confirms, entries, start, edit, call, text };
+  const status = async () => { await commands.get("atdd")!("status",ctx); return notes.at(-1)??""; };
+  return { tools, active: () => activeTools, notes, confirms, entries, start, edit, call, status, text };
 }
 async function withEnv<T>(value: string | undefined, fn: () => Promise<T>): Promise<T> {
   const old = process.env.PI_ATDD_MODE;
@@ -94,7 +96,7 @@ test("MI-001 non-ATDD repo: plain via the tool, no confirmation, announced in on
     const s = session(r.cwd);
     assert.ok(s.active().includes(TOOL), "active in an interactive session");
     await s.start("Implement authorization"); // answers the PLT-93 question: ATDD, this session only
-    assert.equal((await s.edit("src/orders/routes/create.ts")).block, true, "ATDD guards edits before the switch");
+    assert.equal((await s.edit("src/orders/routes/create.ts")).block, false, "guidance-only edits proceed in ATDD mode");
     const before = s.notes.length;
     const result = await s.call({ mode: "plain", reason: "user said it is a quick scratchpad" });
     assert.notEqual(result.isError, true);
@@ -106,7 +108,7 @@ test("MI-001 non-ATDD repo: plain via the tool, no confirmation, announced in on
     assert.match(announced[0]!, /plain/);
     assert.match(announced[0]!, /scratchpad/);
     assert.equal(announced[0]!.includes("\n"), false);
-    assert.deepEqual(s.entries.map(e => [e.type, e.data.mode, e.data.outcome]), [["pi-atdd-mode", "plain", "switched"]]);
+    assert.deepEqual(s.entries.filter(e => e.type === "pi-atdd-mode").map(e => [e.type, e.data.mode, e.data.outcome]), [["pi-atdd-mode", "plain", "switched"]]);
   } finally { r.cleanup(); }
 }));
 
@@ -121,20 +123,23 @@ test("MI-002 repo declaring ATDD: plain is refused without the user's confirmati
       assert.match(s.text(refused), /declares ATDD/);
       assert.match(s.text(refused), /ask/i);
       assert.equal(s.confirms.length, 1, "the user is asked, not the model trusted");
-      assert.equal((await s.edit("src/orders/routes/create.ts")).block, true, "still ATDD");
       assert.equal(s.notes.at(-1)!.includes("\n"), false);
       assert.match(s.notes.at(-1)!, /refused/);
       assert.equal(s.entries.at(-1)!.data.outcome, "refused");
+      assert.match(await s.status(),/ATDD mode: atdd|ATDD graph invalid/,"refused switch leaves the session in ATDD mode");
 
       const yes = session(r.cwd, { confirm: true });
       await yes.start("quick scratchpad to try an idea");
       assert.notEqual((await yes.call({ mode: "plain", reason: "user confirmed a scratchpad" })).isError, true);
       assert.equal(yes.confirms.length, 1);
       assert.equal(await yes.edit("src/orders/routes/create.ts"), undefined, "plain after the user's yes");
+      assert.match(await yes.status(),/ATDD mode: plain/,"confirmed control really switched to plain");
       // Switching back to ATDD is always allowed, without a question.
       assert.notEqual((await yes.call({ mode: "atdd", reason: "real work now" })).isError, true);
       assert.equal(yes.confirms.length, 1);
-      assert.equal((await yes.edit("src/orders/routes/create.ts")).block, true);
+      await yes.start("Implement authorization");
+      assert.match(await yes.status(),/ATDD mode: atdd|ATDD graph invalid/,"switching back to ATDD restores the effective mode");
+      assert.ok(yes.entries.some(e=>e.type==="pi-atdd-mode"&&e.data.mode==="atdd"),"recorded mode is atdd");
     } finally { r.cleanup(); }
   }
 }));
@@ -153,12 +158,13 @@ test("MI-005 print/RPC/JSON: tool inactive, no instruction, refuses if called", 
     for (const mode of ["print", "rpc", "json"]) {
       const s = session(r.cwd, { mode, confirm: true });
       assert.equal(s.active().includes(TOOL), false, mode);
-      await s.start("quick scratchpad to try an idea");
+      const start = await s.start("quick scratchpad to try an idea");
+      assert.match(start.message.content,/ATDD graph reasoning/,mode+": default non-interactive mode is atdd");
       const refused = await s.call({ mode: "plain", reason: "scratchpad" });
       assert.equal(refused.isError, true, mode);
       assert.match(s.text(refused), /non-interactive/);
       assert.equal(s.confirms.length, 0, mode);
-      assert.equal((await s.edit("src/orders/routes/create.ts")).block, true, mode + ": mode from env only");
+      assert.match(await s.status(),/ATDD mode: atdd/,mode+": effective session mode remains ATDD");
     }
   } finally { r.cleanup(); }
 }));

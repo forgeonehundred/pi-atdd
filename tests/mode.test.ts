@@ -112,7 +112,7 @@ test("AP-003 repo with ATDD markers starts in ATDD without a question", () => wi
     const injected = await s.start("Implement authorization");
     assert.equal(s.questions.length, 0);
     assert.match(injected.message.content, /coder\.security\.missing-auth/);
-    assert.equal((await s.edit("src/orders/routes/create.ts")).block, true);
+    assert.equal((await s.edit("src/orders/routes/create.ts")).block, false,"guidance-only edit proceeds in ATDD mode");
   } finally { r.cleanup(); }
 }));
 
@@ -154,7 +154,7 @@ test("AP-005 /atdd off then /atdd on toggles within a session; status is one lin
     assert.match(s.notes.at(-1)!, /plain/);
     assert.equal(s.notes.at(-1)!.includes("\n"), false);
     await s.command("on");
-    assert.equal((await s.edit("src/orders/routes/create.ts")).block, true);
+    assert.equal((await s.edit("src/orders/routes/create.ts")).block, false,"guidance-only edit proceeds after switching back to ATDD");
     await s.command("status");
     assert.match(s.notes.at(-1)!, /mode: atdd/);
     assert.equal(s.notes.at(-1)!.includes("\n"), false);

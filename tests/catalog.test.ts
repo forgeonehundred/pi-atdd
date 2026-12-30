@@ -126,9 +126,8 @@ test("the actual TypeScript Pi adapter registers commands and activates rules be
     assert.match(initial.message.content, /coder\.bun\.phase-discipline/);
     const event = { toolName: "edit", input: { path: "src/workspace/driver.ts" } };
     const once = await handlers.get("tool_call")!(event, ctx);
-    assert.equal(once.block, true);
-    assert.match(once.reason, /atdd-workflow.workflow.lifecycle/);
-    assert.equal(await handlers.get("tool_call")!(event, ctx), undefined);
+    assert.equal(once.block, false,"guidance alone does not block an edit");
+    assert.equal((await handlers.get("tool_call")!(event, ctx))?.block, false);
     const untrusted = { ...ctx, isProjectTrusted: () => false };
     assert.equal(await handlers.get("tool_call")!(event, untrusted), undefined);
     await handlers.get("before_agent_start")!({ messageType: "user", prompt: "unrelated" }, ctx);
