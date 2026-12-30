@@ -2,6 +2,14 @@
 
 Headings use Pi's format (`## [x.y.z] - YYYY-MM-DD`), so Pi can read this file for its changelog notices. Pi 1.5.2 does not show a notice for a plain pin bump; see `docs/RELEASE-0.4.0.md`.
 
+## [0.6.7] - 2026-12-30
+
+### Changed
+
+- **Per-edit guidance no longer refuses edits.** An edit that only needs guidance goes through on the first attempt, with the guidance attached to its result. Edits are still refused when mandatory rule dependencies are unresolved or rule activation fails. Strict rules whose detector cannot run locally say so ("Detector not checked locally; CI and review enforce"). (TOO-23, owner decision)
+- **Each rule is shown in full once per task.** The first delivery carries the statement, rationale, guidance, authored exceptions and dependency path; later files get a one-line reference. Canonical paths, SHA-256 provenance and trigger proof moved from the agent's page to the session receipt. (TOO-23)
+- **Reviewer launches are isolated.** `launch --role reviewer` gives the reviewer only `read`, `grep` and `find`, disables MCP, removes `GH_TOKEN`, `GITHUB_TOKEN`, `GH_ENTERPRISE_TOKEN` and `GITHUB_ENTERPRISE_TOKEN`, and runs in a dedicated checkout of the PR head. (TOO-8)
+
 ## [0.6.6] - 2026-12-27
 
 ### Fixed

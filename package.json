@@ -1,6 +1,6 @@
 {
   "name": "@afokapu/pi-atdd",
-  "version": "0.6.6",
+  "version": "0.6.7",
   "type": "module",
   "description": "TypeScript Pi extension applying graph-scoped conventions",
   "pi": {
