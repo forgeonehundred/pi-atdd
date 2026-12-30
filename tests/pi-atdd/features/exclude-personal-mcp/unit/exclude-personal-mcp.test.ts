@@ -5,7 +5,7 @@
 // Acceptance: acc:pi-atdd:atd-58-a04
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -17,15 +17,19 @@ const hostEnv = (): NodeJS.ProcessEnv => Object.fromEntries(Object.entries(proce
 
 function input(root: string, role: string, label: string, task?: string): LaunchInput {
   return {
-    role, label, profile: "af8", project: "pi-atdd", coach: "coach:af8/pi-atdd", agentDir: root,
-    model: "pi-claude-cli/claude-haiku-5-5", ...(task ? { task } : {}),
+    role, label, profile: "af8", project: "pi-atdd", coach: "coach:af8/pi-atdd", agentDir: root, cwd: REPO,
+    model: "pi-claude-cli/claude-haiku-5-5",
+    ...(role === "reviewer" ? { reviewHead: execFileSync("git", ["rev-parse", "HEAD"], { cwd: REPO, encoding: "utf8" }).trim() } : {}),
+    ...(task ? { task } : {}),
   };
 }
 
 function dryRun(root: string, role: string, label: string, task?: string) {
   const args = ["--experimental-strip-types", "src/cli.ts", "launch", "--dry-run", "--role", role,
-    "--label", label, ...(task ? ["--task", task] : []), "--profile", "af8", "--project", "pi-atdd",
-    "--coach", "coach:af8/pi-atdd", "--agent-dir", root, "--model", "pi-claude-cli/claude-haiku-5-5"];
+    "--label", label, ...(task ? ["--task", task] : []),
+    ...(role === "reviewer" ? ["--review-head", execFileSync("git", ["rev-parse", "HEAD"], { cwd: REPO, encoding: "utf8" }).trim()] : []),
+    "--profile", "af8", "--project", "pi-atdd", "--coach", "coach:af8/pi-atdd", "--agent-dir", root,
+    "--cwd", REPO, "--model", "pi-claude-cli/claude-haiku-5-5"];
   const run = spawnSync(process.execPath, args, { cwd: REPO, encoding: "utf8", env: hostEnv() });
   assert.equal(run.status, 0, run.stdout + run.stderr);
   const plan = JSON.parse(run.stdout);

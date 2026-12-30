@@ -82,3 +82,23 @@ acceptances:
     assertions: [{type: equals, target: 'acceptance acc:pi-atdd:atd-58-a04 proof result', value: true}]
   signal: {}
   metadata: {capability: pi-atdd, feature: exclude-personal-mcp}
+- identity:
+    urn: acc:pi-atdd:too-8-ac-02
+    id: AC-UNIT-904
+    purpose: Reviewer launch isolates the PR head and removes personal GitHub credentials
+    phase: GREEN
+  harness:
+    type: integration
+    category: backend
+    language_hint: typescript
+  given:
+    abstract: [a reviewer launch request with a repository path and commit SHA]
+  when:
+    abstract: the launcher creates and runs the reviewer
+    action: invoke
+    target: startPi
+  then:
+    abstract: [Pi runs in a dedicated checkout at the requested SHA with only read-only tools and no personal GitHub token variables]
+    assertions: [{type: equals, target: 'acceptance acc:pi-atdd:too-8-ac-02 proof result', value: true}]
+  signal: {}
+  metadata: {capability: pi-atdd, feature: exclude-personal-mcp}
