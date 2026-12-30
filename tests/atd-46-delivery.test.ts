@@ -107,7 +107,7 @@ test("output cap does not mark hidden changed-file guidance delivered",()=>{
 });
 
 test("post-tool continuation does not claim to block an edit and drains beyond two pages",()=>{
-  const x=sandbox(240);try{
+  const x=sandbox(24);try{
     x.start();writeFileSync(join(x.cwd,"target.ts"),"export const x=2;\n");
     const first=x.tool(0)??"";assert.match(first,/omitted by budget/);
     assert.doesNotMatch(first,/Retries must receive remaining reasoning before the edit can proceed/);

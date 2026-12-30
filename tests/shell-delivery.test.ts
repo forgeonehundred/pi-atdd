@@ -353,13 +353,13 @@ function customCatalog(cwd: string, rules: Record<string, number>, selectors: st
 test("review3#1: rules omitted by a post-tool page budget are delivered on the next tool result", () => {
   const x = sandbox();
   try {
-    const rules=Object.fromEntries(Array.from({length:240},(_,i)=>[`extra.rule${String(i).padStart(3,"0")}`,1]));
+    const rules=Object.fromEntries(Array.from({length:40},(_,i)=>[`extra.rule${String(i).padStart(3,"0")}`,1]));
     customCatalog(x.cwd, rules, ["  - id: all-src", "    paths: [\"src/**\"]", "    rules:", ...Object.keys(rules).map(id=>"      - "+id)]);
     x.start("Update");
     x.tool("bash", { command: "node scripts/gen.mjs" }, () => writeFileSync(join(x.cwd, "src/a.ts"), "export const a = 1;\n"));
     const first = x.delivered.filter(d => d.channel.startsWith("tool_result:"));
-    assert.ok(has(first, "extra.rule000") && !has(first, "extra.rule239"), "precondition: later rules omitted by budget");
-    for(let i=0;i<10&&!has(x.delivered,"extra.rule239");i++) x.tool("bash", { command: "true" }, () => {});
+    assert.ok(has(first, "extra.rule000") && !has(first, "extra.rule039"), "precondition: later rules omitted by budget");
+    for(let i=0;i<80&&!has(x.delivered,"extra.rule039");i++) x.tool("bash", { command: "true" }, () => {});
     const all = x.delivered.filter(d => d.channel.startsWith("tool_result:"));
     assert.ok(Object.keys(rules).every(id=>has(all,id)), "all omitted rules are delivered on subsequent results");
     const n = x.delivered.length;

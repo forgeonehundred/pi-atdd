@@ -21,6 +21,9 @@ test("Pi page gives concise guidance without provenance while keeping bounded wa
     assert.doesNotMatch(text,/Canonical source:|Pinned provenance SHA-256:|Trigger proof:/);
     assert.match(text,/Convention reviewer\.reconciliation\.behavioral/);
     assert.match(text,/Re-run final review outside-in/);
+    assert.match(text,/Authoritative dependency path:/);
+    assert.match(text,/owner-inspection evidence is checked/);
+    assert.match(text,/Authored exception:/);
     assert.match(text,/not a merge verdict/);
     assert.ok(text.length<=12_000);
     const small=renderReasoned(result,undefined,1_200);

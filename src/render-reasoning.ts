@@ -8,10 +8,15 @@ import type { Reconciliation, Activation } from "./reasoning-context.ts";
 const clip=(text:string,n:number)=>text.length<=n?text:text.slice(0,n)+"… [read full canonical file]";
 function section(item:Activation):string {
   const rule=item.convention;
+  const other=item.requiredPath.slice(0,7).map(edge=>
+    "- "+edge.source+" -"+edge.type+"-> "+edge.target+
+    " ["+edge.constraint+"]: "+clip(edge.reason,250)).join("\n");
   return [
     "Convention "+item.id+" — "+clip(rule.statement,800),
-    rule.guidance?clip(rule.guidance.split("\n").find(line=>line.trim())??rule.guidance,250):
-      (rule.summary?clip(rule.summary,250):"Consult the convention before proceeding."),
+    rule.summary?"Rationale: "+clip(rule.summary,520):"",
+    rule.guidance?"Original guidance: "+clip(rule.guidance,1400):"No implementation recipe in this rule; consult source.",
+    ...rule.exceptions.slice(0,5).map(s=>"Authored exception: "+clip(s,250)),
+    other?"Authoritative dependency path:\n"+other:"",
     rule.disposition==="strict"&&rule.implementationRef?"Detector not checked locally; CI and review enforce.":"",
   ].filter(Boolean).join("\n");
 }

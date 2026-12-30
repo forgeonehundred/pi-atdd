@@ -19,7 +19,7 @@ test("preflight and post-edit guidance omit provenance while session receipts re
     const source = join(cwd, "extra");
     mkdirSync(join(source, "conventions"), {recursive:true});
     writeFileSync(join(source, "conventions", "extra.context.test.convention.yaml"),
-      "rule_id: extra.context.test\nkind: rule\nstatus: active\nstatement: Preserve the behavior.\ncontent:\n  summary: Keep behavior.\n");
+      "rule_id: extra.context.test\nkind: rule\nstatus: active\nstatement: Preserve the behavior.\ncontent:\n  summary: Keep behavior.\n  fix_hint: |\n    Inspect the boundary.\n    Verify the full behavior.\n  exceptions:\n    - Synthetic cases are exempt.\n");
     writeFileSync(join(cwd, "atdd-pi.yaml"), `schema: pi-atdd/config/v2\nsources:\n  - id: Extra\n    kind: extension\n    path: extra\n    sha256: ${digestSource(source,"extension")}\nselectors: selectors.yaml\n`);
     writeFileSync(join(cwd, "selectors.yaml"), "schema: pi-atdd/selectors/v1\nselectors:\n  - id: file-rule\n    paths: ['**/*.ts']\n    rules:\n      - extra.context.test\n");
     writeFileSync(join(cwd,"target.ts"), "export const value = 1;\n");
@@ -33,6 +33,9 @@ test("preflight and post-edit guidance omit provenance while session receipts re
     const result = handlers.get("tool_result")!({toolName:"edit",toolCallId:"ac03",content:[{type:"text",text:"updated"}]},ctx);
     const page = result.content.map((item:{text?:string})=>item.text??"").join("\n");
     assert.match(page,/Convention extra\.context\.test/);
+    assert.match(page,/Rationale: Keep behavior\./);
+    assert.match(page,/Inspect the boundary\.\nVerify the full behavior\./);
+    assert.match(page,/Authored exception: Synthetic cases are exempt\./);
     assert.doesNotMatch(page,/Canonical source:|Pinned provenance SHA-256:|Trigger proof:/);
     const evidence = JSON.stringify(receipts);
     assert.match(evidence,/extra\.context\.test/);
