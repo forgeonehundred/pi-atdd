@@ -7,8 +7,9 @@
  */
 import { randomBytes, randomUUID } from "node:crypto";
 import { execFileSync, spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
-import { isAbsolute, resolve } from "node:path";
+import { readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { isAbsolute, join, resolve } from "node:path";
 import { bootstrapSeat, executionConfigFromEnv } from "./execution-seat.ts";
 
 export type LaunchRole = "coach" | "worker" | "reviewer";
@@ -16,7 +17,7 @@ const ROLES: readonly string[] = ["coach", "worker", "reviewer"];
 
 export type LaunchInput = {
   role?: string; label?: string; cwd?: string; profile?: string; agentDir?: string;
-  project?: string; coach?: string; task?: string;
+  project?: string; coach?: string; task?: string; reviewHead?: string;
   model?: string; tier?: string; via?: string; session?: string;
   piArgs?: string[];
 };
@@ -32,6 +33,7 @@ export type LaunchDeps = {
 export type LaunchPlan = {
   role: LaunchRole; cwd: string; piArgs: string[]; env: Record<string, string>;
   sessionId: string; executionId: string; seatAddress: string; modelId: string;
+  reviewCheckout?: { source: string; head: string };
 };
 
 /** Refusal names every missing input, so the owner can fix the launch in one step. */
@@ -91,6 +93,9 @@ export function planLaunch(input: LaunchInput, deps: LaunchDeps = defaultDeps, p
   const coach = text(input.coach); if (!coach) route.push("--coach");
   const task = text(input.task);
   if ((role === "worker" || role === "reviewer") && !task) route.push("--task (required for " + role + ")");
+  const reviewHead = text(input.reviewHead);
+  if (role === "reviewer" && (!reviewHead || !/^[0-9a-f]{40}$/i.test(reviewHead)))
+    route.push("--review-head (full 40-character PR head SHA required for reviewer)");
   const agentDir = text(input.agentDir);
   if (!agentDir || !isAbsolute(agentDir)) seat.push("--agent-dir (absolute path)");
   const margs = role ? modelArgs(input, role, deps, seat) : [];
@@ -111,6 +116,16 @@ export function planLaunch(input: LaunchInput, deps: LaunchDeps = defaultDeps, p
       throw new LaunchRefused(["a coach may launch only into its own project and coach address"]);
   }
 
+  let reviewCheckout: LaunchPlan["reviewCheckout"];
+  if (role === "reviewer" && reviewHead) {
+    const source = resolve(text(input.cwd) ?? ".");
+    try {
+      execFileSync("git", ["-C", source, "cat-file", "-e", reviewHead + "^{commit}"], { stdio: "ignore" });
+    } catch {
+      throw new LaunchRefused(["--review-head is not an available commit in --cwd"]);
+    }
+    reviewCheckout = { source, head: reviewHead };
+  }
   const coachSeat = role === "coach";
   const executionId = deps.id();
   let sessionId: string, sessionArgs: string[];
@@ -143,30 +158,48 @@ export function planLaunch(input: LaunchInput, deps: LaunchDeps = defaultDeps, p
     throw new LaunchRefused(["execution seat: " + (e instanceof Error ? e.message : String(e))]);
   }
   return {
-    role: role as LaunchRole, cwd: resolve(text(input.cwd) ?? "."),
-    piArgs: [...margs, ...(role === "worker" || role === "reviewer" ? ["--exclude-tools", "mcp__wispr*,mcp__granola*,mcp__google*"] : []),
+    role: role as LaunchRole,
+    cwd: reviewCheckout ? join(tmpdir(), "pi-atdd-review-" + deps.id()) : resolve(text(input.cwd) ?? "."),
+    reviewCheckout,
+    piArgs: [...margs, ...(role === "reviewer" ? ["--tools", "read,grep,find", "--no-mcp"] : []),
+      ...(role === "worker" || role === "reviewer" ? ["--exclude-tools", "mcp__wispr*,mcp__granola*,mcp__google*"] : []),
       "--name", label!, ...sessionArgs, ...(input.piArgs ?? [])],
     env, sessionId, executionId, seatAddress, modelId,
   };
 }
 
-/** The parent's ATDD variables never leak into a launched session; only the plan's own do. */
-function scrubbed(base: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+/** Parent ATDD state and reviewer personal GitHub credentials never leak into the child. */
+function scrubbed(base: NodeJS.ProcessEnv, role: LaunchRole): NodeJS.ProcessEnv {
+  const reviewerSecrets = new Set(["GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN"]);
   return Object.fromEntries(Object.entries(base).filter(([k]) =>
-    !k.startsWith("PI_ATDD_ATTENTION_") && !k.startsWith("PI_ATDD_EXECUTION_") && k !== "PI_ATDD_MODE"));
+    !k.startsWith("PI_ATDD_ATTENTION_") && !k.startsWith("PI_ATDD_EXECUTION_") && k !== "PI_ATDD_MODE"
+      && (role !== "reviewer" || !reviewerSecrets.has(k))));
 }
 
-/** Bootstraps the seat (refuses on an existing different binding), then starts pi. Returns pi's status. */
+/** Bootstraps the seat, materializes an isolated reviewer checkout when requested, and starts pi. */
 export function startPi(plan: LaunchPlan, base: NodeJS.ProcessEnv = process.env): number {
-  bootstrapSeat(executionConfigFromEnv(plan.env)!);
-  const result = spawnSync("pi", plan.piArgs, { cwd: plan.cwd, env: { ...scrubbed(base), ...plan.env }, stdio: "inherit" });
-  if (result.error) throw result.error;
-  return result.status ?? 1;
+  let checkoutCreated = false;
+  try {
+    if (plan.reviewCheckout) {
+      execFileSync("git", ["clone", "--no-checkout", "--local", plan.reviewCheckout.source, plan.cwd], { stdio: "ignore" });
+      checkoutCreated = true;
+      execFileSync("git", ["-C", plan.cwd, "checkout", "--detach", plan.reviewCheckout.head], { stdio: "ignore" });
+      const actualHead = execFileSync("git", ["-C", plan.cwd, "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
+      if (actualHead.toLowerCase() !== plan.reviewCheckout.head.toLowerCase())
+        throw new Error("review checkout did not resolve to the requested PR head");
+    }
+    bootstrapSeat(executionConfigFromEnv(plan.env)!);
+    const result = spawnSync("pi", plan.piArgs, { cwd: plan.cwd, env: { ...scrubbed(base, plan.role), ...plan.env }, stdio: "inherit" });
+    if (result.error) throw result.error;
+    return result.status ?? 1;
+  } finally {
+    if (checkoutCreated) rmSync(plan.cwd, { recursive: true, force: true });
+  }
 }
 
 const FLAGS: Record<string, keyof LaunchInput> = {
   "--role": "role", "--label": "label", "--cwd": "cwd", "--profile": "profile", "--agent-dir": "agentDir",
-  "--project": "project", "--coach": "coach", "--task": "task", "--model": "model", "--tier": "tier",
+  "--project": "project", "--coach": "coach", "--task": "task", "--review-head": "reviewHead", "--model": "model", "--tier": "tier",
   "--via": "via", "--session": "session",
 };
 
@@ -200,8 +233,9 @@ export function runLaunch(argv: string[], base: NodeJS.ProcessEnv = process.env,
   }
   if (parsed.dryRun) {
     const env = { ...plan.env, PI_ATDD_EXECUTION_OWNER_TOKEN: "<redacted>" };
-    console.log(JSON.stringify({ status: "planned", role: plan.role, seatAddress: plan.seatAddress,
-      sessionId: plan.sessionId, executionId: plan.executionId, modelId: plan.modelId, pi: plan.piArgs, env }, null, 2));
+    console.log(JSON.stringify({ status: "planned", role: plan.role, seatAddress: plan.seatAddress, cwd: plan.cwd,
+      reviewCheckout: plan.reviewCheckout ?? null, sessionId: plan.sessionId, executionId: plan.executionId,
+      modelId: plan.modelId, pi: plan.piArgs, env }, null, 2));
     return 0;
   }
   try { return startPi(plan, base); }
