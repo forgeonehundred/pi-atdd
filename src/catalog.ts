@@ -455,12 +455,33 @@ function selectorFile(file: string, schema = "pi-atdd/selectors/v1"): Selector[]
     throw new GraphError("invalid selectors schema: " + file);
   return data.selectors as Selector[];
 }
+/** Apply package-authored v2 replacements to the v1 registry, rejecting ambiguity or unrecognized metadata. */
+export function applySelectorOverlay(base: Selector[], overlay: unknown): Selector[] {
+  if (!overlay || typeof overlay !== "object" || Array.isArray(overlay)) throw new GraphError("invalid selector overlay");
+  const data = overlay as Record<string, unknown>;
+  const unknown = Object.keys(data).find(key => !["schema", "replaces", "selectors"].includes(key));
+  if (unknown) throw new GraphError("unknown selector overlay field " + unknown);
+  if (data.schema !== "pi-atdd/selectors/v2" || !Array.isArray(data.replaces) || !Array.isArray(data.selectors))
+    throw new GraphError("invalid selector overlay schema or replacements");
+  const removed = new Set<string>();
+  for (const value of data.replaces) {
+    if (!value || typeof value !== "object" || Array.isArray(value)) throw new GraphError("invalid selector replacement");
+    const entry = value as Record<string, unknown>;
+    if (Object.keys(entry).some(key => key !== "schema" && key !== "id") ||
+      entry.schema !== "pi-atdd/selectors/v1" || typeof entry.id !== "string" || !entry.id || removed.has(entry.id))
+      throw new GraphError("invalid selector replacement");
+    if (base.filter(item => item.id === entry.id).length !== 1)
+      throw new GraphError("selector replacement target missing or ambiguous: " + entry.id);
+    removed.add(entry.id);
+  }
+  return [...base.filter(item => !removed.has(item.id)), ...data.selectors as Selector[]];
+}
 /** The bundled registry: hand-written selectors plus those generated from the activation facts (ATD-45). */
 function bundledSelectors(): Selector[] {
+  const base = [...selectorFile(join(packageRoot, "selectors/default.yaml")),
+    ...selectorFile(join(packageRoot, "selectors/generated.yaml"))];
   const reviewer = join(packageRoot, "selectors/reviewer-v2.yaml");
-  return [...selectorFile(join(packageRoot, "selectors/default.yaml")),
-    ...selectorFile(join(packageRoot, "selectors/generated.yaml")),
-    ...(existsSync(reviewer) ? selectorFile(reviewer, "pi-atdd/selectors/v2") : [])];
+  return existsSync(reviewer) ? applySelectorOverlay(base, readYaml(reviewer)) : base;
 }
 export function loadConfig(cwd: string, profile?: StructureProfile): { sources: SourceSpec[]; selectors: Selector[]; profile: StructureProfile } {
   const configPath = resolve(cwd, "atdd-pi.yaml");

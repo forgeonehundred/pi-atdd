@@ -9,6 +9,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import atdd from "../../../../../extensions/atdd.ts";
 import { digestSource, loadCatalog, loadConfig, validateSelectors } from "../../../../../src/catalog.ts";
+import * as catalogApi from "../../../../../src/catalog.ts";
+import { ReasoningSession } from "../../../../../src/reasoning-context.ts";
 import { bootstrapSeat, executionConfigFromEnv } from "../../../../../src/execution-seat.ts";
 
 const reviewRules = ["reviewer.reconciliation.behavioral", "reviewer.review-scope.material-evidence"];
@@ -89,6 +91,36 @@ test("TOO-5: the pinned package confines reviewer policy to owned reviewer seats
       assert.ok(!worker.start.includes(id), "worker must not receive " + id);
       assert.ok(reviewer.start.includes(id), "reviewer must receive " + id);
     }
+  } finally { rmSync(cwd, { recursive: true, force: true }); }
+});
+
+test("TOO-5: v2 replacements are exact, unique, and fail closed on invalid metadata", () => {
+  const apply = (catalogApi as any).applySelectorOverlay as (base: any[], overlay: any) => any[];
+  assert.equal(typeof apply, "function");
+  const legacy = { id: "legacy", terms: ["review"], rules: [fileRule] };
+  const other = { id: "other", terms: ["other"], rules: [fileRule] };
+  const replacement = { id: "policy", actor_roles: ["reviewer"], operations: ["review"], rules: reviewRules };
+  const overlay = { schema: "pi-atdd/selectors/v2", replaces: [{ schema: "pi-atdd/selectors/v1", id: "legacy" }], selectors: [replacement] };
+  assert.deepEqual(apply([legacy, other], overlay), [other, replacement]);
+  assert.throws(() => apply([other], overlay), /replacement.*legacy/i);
+  assert.throws(() => apply([legacy, legacy], overlay), /replacement.*legacy/i);
+  assert.throws(() => apply([legacy], { ...overlay, replaces: [...overlay.replaces, ...overlay.replaces] }), /replacement/i);
+  assert.throws(() => apply([legacy], { ...overlay, replaces: [{ schema: "unsupported", id: "legacy" }] }), /replacement/i);
+  assert.throws(() => apply([legacy], { ...overlay, unexpected: true }), /unknown/i);
+});
+
+test("TOO-5: role-only policy requires review operation and trusted reviewer role", () => {
+  const cwd = fixture();
+  try {
+    const cfg = loadConfig(cwd), catalog = loadCatalog(cfg.sources, cwd);
+    const session = new ReasoningSession(catalog, cfg.selectors);
+    const base = { scope: "test", task: "review account", operation: "review" as const, provenance: "seat" };
+    const active = (result: ReturnType<typeof session.observe>) => result.activations.map(x => x.id);
+    assert.ok(active(session.observe({ ...base, origin: "trusted-work-provider", actorRole: "reviewer" })).includes(reviewRules[0]!));
+    assert.ok(!active(session.observe({ ...base, origin: "pi-event" })).includes(reviewRules[0]!));
+    assert.ok(!active(session.observe({ ...base, origin: "trusted-work-provider", actorRole: "worker" })).includes(reviewRules[0]!));
+    assert.ok(!active(session.observe({ ...base, origin: "trusted-work-provider", actorRole: "reviewer", operation: "task" })).includes(reviewRules[0]!));
+    assert.throws(() => session.observe({ ...base, origin: "pi-event", actorRole: "reviewer" }), /trusted provider/);
   } finally { rmSync(cwd, { recursive: true, force: true }); }
 });
 
