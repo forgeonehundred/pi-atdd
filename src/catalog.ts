@@ -449,15 +449,18 @@ export function bundledSources(): SourceSpec[] {
   });
 }
 
-function selectorFile(file: string): Selector[] {
+function selectorFile(file: string, schema = "pi-atdd/selectors/v1"): Selector[] {
   const data = readYaml(file);
-  if (data.schema !== "pi-atdd/selectors/v1" || !Array.isArray(data.selectors))
+  if (data.schema !== schema || !Array.isArray(data.selectors))
     throw new GraphError("invalid selectors schema: " + file);
   return data.selectors as Selector[];
 }
 /** The bundled registry: hand-written selectors plus those generated from the activation facts (ATD-45). */
 function bundledSelectors(): Selector[] {
-  return [...selectorFile(join(packageRoot, "selectors/default.yaml")), ...selectorFile(join(packageRoot, "selectors/generated.yaml"))];
+  const reviewer = join(packageRoot, "selectors/reviewer-v2.yaml");
+  return [...selectorFile(join(packageRoot, "selectors/default.yaml")),
+    ...selectorFile(join(packageRoot, "selectors/generated.yaml")),
+    ...(existsSync(reviewer) ? selectorFile(reviewer, "pi-atdd/selectors/v2") : [])];
 }
 export function loadConfig(cwd: string, profile?: StructureProfile): { sources: SourceSpec[]; selectors: Selector[]; profile: StructureProfile } {
   const configPath = resolve(cwd, "atdd-pi.yaml");
