@@ -15,7 +15,7 @@ export type SourceSpec = { id: string; path: string; kind: SourceKind; sha256: s
 export type Convention = {
   id: string; file: string; source: string; statement: string; kind: string;
   disposition: string | null; exceptions: string[]; summary: string; guidance: string;
-  /** The detector name as the pinned upstream (ATDD-Bun) names it; the name this repository ships is `detectorRef`. */
+  /** The detector name used by the pinned convention package; the name this repository ships is `detectorRef`. */
   implementationRef: string | null;
   detectorRef: string | null;
 };
@@ -528,7 +528,7 @@ export function loadConfig(cwd: string, profile?: StructureProfile): { sources: 
         selector.id !== "integration-coordinator" || workflowProfileActive));
     }
   }
-  // Structure profile: argument, else atdd-pi.yaml `profile:` (a bundled stack name or a project-local .json path), else ATDD-Bun.
+  // Structure profile: argument, else atdd-pi.yaml `profile:` (a bundled stack name or a project-local .json path), else the package default.
   let prof = profile;
   if (!prof) {
     const name = cfg.profile;

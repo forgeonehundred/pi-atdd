@@ -1,5 +1,7 @@
 # PLT-64 — Adversarial acceptance review (author self-audit)
 
+> **Historical/package-tied audit:** References below to ATDD-Bun and ATDD Flow describe pinned convention sources, schemas, and evidence from this audit; they are not runtime integration requirements for the current extension.
+
 **Authority:** [PLT-64](https://linear.app/forge100/issue/PLT-64) with seven Given/When/Then criteria. The source-of-truth acceptance files are in `plan/acceptances/`, structurally validated against the unchanged [ATDD-Bun V2 acceptance schema](../tests/fixtures/schema/acceptance.schema.json) and its [appendix schema](../tests/fixtures/schema/appendix.schema.json). This report is an author review, **not independent approval**.
 
 **Corrected scope:** TypeScript runtime, tests and CLI only; canonicals are [ATDD-Bun](https://github.com/afokapu/atdd-bun) and [ATDD Flow](https://github.com/afokapu/atdd-flow). The original Python-first code and test fixtures were removed before this review.

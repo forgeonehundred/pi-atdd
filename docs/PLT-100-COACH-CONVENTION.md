@@ -1,6 +1,6 @@
 # PLT-100 — Coach convention: naming and action tiers
 
-Status: **draft proposal**. The tier table is for the owner to correct before merge (PLT-100 acceptance 4).
+Status: **draft proposal**. The tier table is for the owner to correct before merge (PLT-100 acceptance 4). ATDD-Flow names below identify pinned convention-package source rules, not a separate runtime integration.
 
 Owner rule (PLT-100 comment): the Coach orchestrates, grants, validates merges and reviews exceptionally; it does not build.
 

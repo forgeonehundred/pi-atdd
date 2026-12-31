@@ -1,5 +1,7 @@
 # Migration ledger — pi-atdd
 
+> **Historical/package-tied inventory:** Toolkit names and upstream paths in this ledger identify pinned source content and migration history, not required runtime integrations.
+
 Status: initial adversarial source-level inventory, NOT full semantic parity. **Active V1 source conventions are ATDD-Bun and ATDD Flow; TypeScript owns the extension, resolver, CLI, and tests.** Existing consumers must retain the old toolkits until parity tests and a reviewed cutover pass.
 
 ## Immutable source anchors (2026-11-18 UTC)

@@ -1,6 +1,6 @@
 # PLT-96 — code-changing work is bound to an issue in the configured tracker
 
-Status: feature branch, draft PR, not merged. Owner decision 2026-11-19.
+Status: feature branch, draft PR, not merged. Owner decision 2026-11-19. References to ATDD-Bun/Flow below name pinned source content, not separate runtime integrations.
 
 ```mermaid
 flowchart LR
