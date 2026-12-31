@@ -181,8 +181,19 @@ test("N-004 the activation probe delivers the same rules (by alias) as v0.2.0", 
       assert.deepEqual(v.added, [...(PLT96_ADDITIONS[k] ?? []), ...(ATD45_ADDITIONS[k] ?? [])], "PLT-96 and ATD-45 addition set for " + k);
       delete v.added;
     }
-    const expected = Object.fromEntries(Object.entries<any>(before).map(([k, v]) =>
-      [k, { context: rekey(v.context), reasoning: rekey(v.reasoning) }]));
+    // TOO-5 deliberately removes only these historical lexical reviewer hits when role is unknown.
+    // Assert the old fixture actually had both hits before removing this exact, scenario-scoped delta.
+    const removedReviewHits = new Set(["reviewer.inspectability.owner", "reviewer.reconciliation.behavioral"]);
+    const reviewScenarios = new Set(["00 Perform final behavioral review", "01 Review the integration branch before merge readiness"]);
+    const expected = Object.fromEntries(Object.entries<any>(before).map(([k, v]) => {
+      const expectedIds = (ids: string[]) => {
+        const mapped = rekey(ids);
+        if (!reviewScenarios.has(k)) return mapped;
+        for (const id of removedReviewHits) assert.ok(mapped.includes(id), `${k} historical fixture missing ${id}`);
+        return mapped.filter(id => !removedReviewHits.has(id));
+      };
+      return [k, { context: expectedIds(v.context), reasoning: expectedIds(v.reasoning) }];
+    }));
     assert.deepEqual(after, expected);
     assert.ok(Object.values<any>(before).some(v => v.reasoning.length), "probe is not vacuous");
   } finally { rmSync(cwd, { recursive: true, force: true }); }

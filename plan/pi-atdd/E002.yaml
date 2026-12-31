@@ -3,6 +3,34 @@ feature: deliver-guidance
 statement: The deliver-guidance feature behaves as its acceptances state.
 acceptances:
 - identity:
+    urn: acc:pi-atdd:too-5-ac-05
+    id: AC-INTEGRATION-155
+    purpose: Deliver package-owned reviewer applicability from verified seat evidence
+    phase: GREEN
+  harness:
+    type: integration
+    category: integration
+    language_hint: typescript
+  given:
+    abstract:
+    - a reviewer-only selector and a launcher-bound execution seat
+  when:
+    abstract: a governed task starts
+    action: invoke
+    target: piAtdd
+  then:
+    abstract:
+    - verified reviewer seats receive reviewer rules while worker and unverified seats do not
+    - other applicable selectors remain available and malformed selectors fail closed
+    assertions:
+    - type: equals
+      target: acceptance acc:pi-atdd:too-5-ac-05 proof result
+      value: true
+  signal: {}
+  metadata:
+    capability: pi-atdd
+    feature: deliver-guidance
+- identity:
     urn: acc:pi-atdd:atd-46-01
     id: AC-INTEGRATION-146
     purpose: Deliver budget-omitted convention guidance across later turns

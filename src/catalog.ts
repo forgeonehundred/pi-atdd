@@ -43,6 +43,7 @@ export type Catalog = {
 export type Selector = {
   id: string; rules: string[]; operations?: string[];
   paths?: string[]; terms?: string[]; always?: boolean;
+  actor_roles?: string[];
   /** PLT-84: roles (domain, application, ...) resolved to path globs through the active structure profile. */
   roles?: string[];
   /** ATD-45: profile roots (source, plan, test, e2e) resolved to `<root>/**` through the active structure profile. */
@@ -361,11 +362,18 @@ export function validateSelectors(catalog: Catalog, selectors: Selector[]): void
   for (const item of selectors) {
     if (typeof item?.id !== "string" || !item.id || ids.has(item.id)) throw new GraphError("duplicate/missing selector ID");
     ids.add(item.id);
+    for (const field of Object.keys(item)) {
+      if (!["id", "rules", "operations", "paths", "terms", "always", "roles", "roots", "actor_roles"].includes(field))
+        throw new GraphError(item.id + ": unknown selector field " + field);
+    }
+    if (item.actor_roles !== undefined && (!Array.isArray(item.actor_roles) || !item.actor_roles.length ||
+      !item.actor_roles.every(role => ["reviewer", "worker", "coach"].includes(role))))
+      throw new GraphError(item.id + ": invalid actor_roles");
     if (!Array.isArray(item.rules) || !item.rules.length) throw new GraphError(item.id + ": missing rules");
     for (const rule of item.rules) {
       if (!catalog.rules.has(canonicalRuleId(catalog, rule))) throw new GraphError(item.id + ": unknown rule " + rule);
     }
-    if (!item.always && !item.paths?.length && !item.terms?.length)
+    if (!item.always && !item.paths?.length && !item.terms?.length && !item.actor_roles?.length)
       throw new GraphError(item.id + ": selector has no activation predicate");
     for (const field of ["paths", "terms", "operations"] as const) {
       const values = item[field];
@@ -381,6 +389,8 @@ export function resolveContext(catalog: Catalog, selectors: Selector[], task: st
   if (!Number.isInteger(offset) || offset < 0) throw new GraphError("invalid offset");
   const reasons = new Map<string, Set<string>>(), selected = new Set<string>();
   for (const item of selectors) {
+    // This legacy API has no trusted role input; role-constrained selectors fail closed.
+    if (item.actor_roles?.length) continue;
     if (item.operations?.length && !item.operations.includes(operation)) continue;
     const evidence = [
       ...paths.flatMap(path => (item.paths || []).filter(pattern => matchesGlob(path, pattern)).map(p => "path:" + p)),
@@ -439,15 +449,39 @@ export function bundledSources(): SourceSpec[] {
   });
 }
 
-function selectorFile(file: string): Selector[] {
+function selectorFile(file: string, schema = "pi-atdd/selectors/v1"): Selector[] {
   const data = readYaml(file);
-  if (data.schema !== "pi-atdd/selectors/v1" || !Array.isArray(data.selectors))
+  if (data.schema !== schema || !Array.isArray(data.selectors))
     throw new GraphError("invalid selectors schema: " + file);
   return data.selectors as Selector[];
 }
+/** Apply package-authored v2 replacements to the v1 registry, rejecting ambiguity or unrecognized metadata. */
+export function applySelectorOverlay(base: Selector[], overlay: unknown): Selector[] {
+  if (!overlay || typeof overlay !== "object" || Array.isArray(overlay)) throw new GraphError("invalid selector overlay");
+  const data = overlay as Record<string, unknown>;
+  const unknown = Object.keys(data).find(key => !["schema", "replaces", "selectors"].includes(key));
+  if (unknown) throw new GraphError("unknown selector overlay field " + unknown);
+  if (data.schema !== "pi-atdd/selectors/v2" || !Array.isArray(data.replaces) || !Array.isArray(data.selectors))
+    throw new GraphError("invalid selector overlay schema or replacements");
+  const removed = new Set<string>();
+  for (const value of data.replaces) {
+    if (!value || typeof value !== "object" || Array.isArray(value)) throw new GraphError("invalid selector replacement");
+    const entry = value as Record<string, unknown>;
+    if (Object.keys(entry).some(key => key !== "schema" && key !== "id") ||
+      entry.schema !== "pi-atdd/selectors/v1" || typeof entry.id !== "string" || !entry.id || removed.has(entry.id))
+      throw new GraphError("invalid selector replacement");
+    if (base.filter(item => item.id === entry.id).length !== 1)
+      throw new GraphError("selector replacement target missing or ambiguous: " + entry.id);
+    removed.add(entry.id);
+  }
+  return [...base.filter(item => !removed.has(item.id)), ...data.selectors as Selector[]];
+}
 /** The bundled registry: hand-written selectors plus those generated from the activation facts (ATD-45). */
 function bundledSelectors(): Selector[] {
-  return [...selectorFile(join(packageRoot, "selectors/default.yaml")), ...selectorFile(join(packageRoot, "selectors/generated.yaml"))];
+  const base = [...selectorFile(join(packageRoot, "selectors/default.yaml")),
+    ...selectorFile(join(packageRoot, "selectors/generated.yaml"))];
+  const reviewer = join(packageRoot, "selectors/reviewer-v2.yaml");
+  return existsSync(reviewer) ? applySelectorOverlay(base, readYaml(reviewer)) : base;
 }
 export function loadConfig(cwd: string, profile?: StructureProfile): { sources: SourceSpec[]; selectors: Selector[]; profile: StructureProfile } {
   const configPath = resolve(cwd, "atdd-pi.yaml");

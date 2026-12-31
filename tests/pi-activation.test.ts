@@ -73,11 +73,11 @@ test("a new Pi user task resets task-scoped supports rather than inheriting stal
   const x=sandbox();
   try{
     const start=x.handlers.get("before_agent_start")!;
-    const first=start({messageType:"user",prompt:"Perform behavioral review"},x.ctx);
-    assert.match(first.message.content,/reviewer\.reconciliation\.behavioral/);
+    const first=start({messageType:"user",prompt:"Implement authorization"},x.ctx);
+    assert.match(first.message.content,/coder\.security\.missing-auth/);
     const second=start({messageType:"user",prompt:"Update an opaque note"},x.ctx);
     assert.match(second.message.content,/UNKNOWN|unresolved/);
-    assert.ok(!second.message.content.includes("reviewer.reconciliation.behavioral"));
+    assert.ok(!second.message.content.includes("coder.security.missing-auth"));
     const untrusted={...x.ctx,isProjectTrusted:()=>false};
     assert.equal(start({messageType:"user",prompt:"Perform review"},untrusted),undefined);
   } finally{x.cleanup();}
@@ -89,11 +89,11 @@ test("Pi session-tree restoration invalidates old supports and reconstructs a ve
     const start=x.handlers.get("before_agent_start")!;
     start({messageType:"user",prompt:"Implement authorization"},x.ctx);
     const resumed={...x.ctx,sessionManager:{getBranch:()=>[
-      {type:"message",message:{role:"user",content:[{type:"text",text:"Perform final behavioral review"}]}},
+      {type:"message",message:{role:"user",content:[{type:"text",text:"Implement acceptance"}]}},
     ]}};
     x.handlers.get("session_tree")!({},resumed);
     const result=start({messageType:"extension",prompt:""},resumed);
-    assert.match(result.message.content,/reviewer\.reconciliation\.behavioral/);
+    assert.match(result.message.content,/coder\.phase\.discipline/);
     assert.ok(!result.message.content.includes("coder.security.missing-auth"));
     assert.equal(start({messageType:"extension",prompt:""},resumed),undefined);
   }finally{x.cleanup();}

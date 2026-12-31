@@ -15,7 +15,7 @@ test("Pi page gives concise guidance without provenance while keeping bounded wa
     const cfg=loadConfig(cwd),catalog=loadCatalog(cfg.sources,cwd);
     const s=new ReasoningSession(catalog,cfg.selectors);
     const result=s.observe({scope:"review-one",task:"Final behavioral review",operation:"review",
-      origin:"pi-event",provenance:"Pi before_agent_start"});
+      origin:"trusted-work-provider",actorRole:"reviewer",provenance:"verified reviewer seat"});
     assert.ok(result.activations.some(a=>a.id==="reviewer.inspectability.owner"));
     const text=renderReasoned(result,undefined,12_000);
     assert.doesNotMatch(text,/Canonical source:|Pinned provenance SHA-256:|Trigger proof:/);
