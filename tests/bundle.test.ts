@@ -7,6 +7,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { bundledSources, digestSource, loadCatalog, loadConfig, resolveContext, GraphError } from "../src/catalog.ts";
+import { ReasoningSession } from "../src/reasoning-context.ts";
 
 // PLT-98 pin: ids, kinds, revisions and digests come from vendor/catalog.lock.json, never from counts.
 const PINNED = JSON.parse(readFileSync(conventionPath("vendor/catalog.lock.json"), "utf8")) as {
@@ -22,10 +23,10 @@ const COACH_RULE_IDS = [
 test("canonical package pin delivers planner presentation identity", () => {
   const manifest = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
   const installed = JSON.parse(readFileSync(conventionPath("package.json"), "utf8"));
-  assert.equal(manifest.dependencies["@forgeonehundred/atdd-conventions"], "github:forgeonehundred/atdd#conventions-v0.1.2");
+  assert.equal(manifest.dependencies["@forgeonehundred/atdd-conventions"], "github:forgeonehundred/atdd#conventions-v0.1.3");
   const lock = JSON.parse(readFileSync(new URL("../package-lock.json", import.meta.url), "utf8"));
-  assert.match(lock.packages["node_modules/@forgeonehundred/atdd-conventions"].resolved, /#0517949dd7f0b26742b1d802e97da736f8853237$/);
-  assert.equal(installed.version, "0.1.2");
+  assert.match(lock.packages["node_modules/@forgeonehundred/atdd-conventions"].resolved, /#16a72a6708a9bd926ab5da431d758c993ef4a8a0$/);
+  assert.equal(installed.version, "0.1.3");
   const cwd = mkdtempSync(join(tmpdir(), "pi-atdd-package-rule-"));
   try {
     const { sources, selectors } = loadConfig(cwd);
@@ -53,9 +54,15 @@ test("bundled canonical Bun and Flow snapshots resolve offline without consumer 
     assert.deepEqual(catalog.unresolvedEdges.filter(e => e.sourceFile.startsWith("pi-atdd/")), [], "package-authored edges all resolve");
     assert.ok(catalog.unresolvedEdges.every(e => e.sourceFile.startsWith("ATDD-Bun/")), "unresolved references stay upstream-only");
     const review = resolveContext(catalog, selectors, "Final behavioral review", [], "task");
-    assert.equal(review.status, "matched");
-    assert.ok(review.matchingIds.includes("reviewer.reconciliation.behavioral"));
-    assert.ok(review.matchingIds.includes("reviewer.inspectability.owner"));
+    assert.equal(review.status, "unresolved", "task wording alone does not establish reviewer role");
+    for (const id of ["reviewer.reconciliation.behavioral", "reviewer.inspectability.owner", "reviewer.review-scope.material-evidence"])
+      assert.ok(!review.matchingIds.includes(id), `unknown role must not activate ${id}`);
+    const session = new ReasoningSession(catalog, selectors);
+    const verified = session.observe({ scope: "review", task: "Final behavioral review", operation: "review",
+      origin: "trusted-work-provider", actorRole: "reviewer", provenance: "verified reviewer seat" });
+    const activated = verified.activations.map(a => a.id);
+    for (const id of ["reviewer.reconciliation.behavioral", "reviewer.inspectability.owner", "reviewer.review-scope.material-evidence"])
+      assert.ok(activated.includes(id), `verified reviewer receives ${id}`);
     const workflow = resolveContext(catalog, selectors, "Jujutsu integration branch", [], "task");
     assert.ok(!workflow.matchingIds.includes("coach.workflow.lifecycle"),
       "the lifecycle rule requires an explicit workflow profile declaration");

@@ -37,9 +37,12 @@ test("each split part resolves to its own loaded parent, as the sidecar manifest
     assert.equal(canonicalRuleId(c, old), parentOfPart.get(part), old);
 });
 
-test("Acceptance-02: split aliases do not add rules; package 0.1.2 adds one planner rule", () => {
+test("Acceptance-02: split aliases do not add rules; package 0.1.3 adds the reviewer scope rule", () => {
   const c = catalog();
-  assert.equal(c.rules.size, 377);
-  assert.ok(c.rules.has("planner.presentation.identity-invariance"));
+  assert.equal(c.rules.size, 378, "376 baseline rules plus the 0.1.2 planner and 0.1.3 reviewer rules");
+  assert.equal(c.rules.get("planner.presentation.identity-invariance")?.source, "pi-atdd");
+  const reviewer = c.rules.get("reviewer.review-scope.material-evidence");
+  assert.equal(reviewer?.source, "pi-atdd");
+  assert.equal(reviewer?.file, "pi-atdd/conventions/reviewer/review-scope/reviewer.review-scope.material-evidence.convention.yaml");
   for (const part of Object.keys(aliasDoc.splitParts)) assert.equal(c.rules.has(part), false, part);
 });
