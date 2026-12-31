@@ -30,7 +30,7 @@
   },
   "dependencies": {
     "@forgeonehundred/atdd-conventions": "github:forgeonehundred/atdd#conventions-v0.1.3",
-    "typescript": "^5.9.3",
+    "typescript": "^7.1.2",
     "yaml": "^2.9.0"
   },
   "devDependencies": {
