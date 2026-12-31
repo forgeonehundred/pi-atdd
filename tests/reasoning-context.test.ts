@@ -44,7 +44,8 @@ test("review source rule derives mandated owner inspection from the Bun graph wi
   const a=setup();
   try{
     const r=a.session.observe({...observation("review-scope","Perform final behavioral review"),
-      operation:"review" as const});
+      operation:"review" as const, actorRole:"reviewer", origin:"trusted-work-provider" as const,
+      provenance:"verified reviewer seat"});
     assert.equal(r.status,"matched");
     assert.ok(r.activations.some(x=>x.id==="reviewer.reconciliation.behavioral"));
     const required=r.activations.find(x=>x.id==="reviewer.inspectability.owner")!;
