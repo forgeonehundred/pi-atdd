@@ -13,12 +13,12 @@ const hex = loadProfile(join(ROOT, "tests/fixtures/swap/ts-hexagon.profile.json"
 const bun = loadProfile(join(CONVENTIONS_ROOT, "profiles/stacks/default.json"));
 const rec = (id: string) => loadNeutralRecords().find(r => r.rule_id === id)!;
 
-test("SN-004: another stack gets core + profile + labelled Bun reference, flagged agent-derived and unverified", () => {
+test("SN-004: another stack gets core + profile + labelled reference example, flagged agent-derived and unverified", () => {
   const out = renderForStack(rec("coder.runtime.single-lockfile"), "ts-hexagon", { profile: hex });
   assert.equal(out.realization, "agent-derived (unverified)");
   assert.match(out.text, /^Realization: agent-derived \(unverified\)/);
   assert.match(out.text, /Core obligation \(authoritative\)/);
-  assert.match(out.text, /Reference implementation in ATDD-Bun — translate to this stack; the core obligation is authoritative, not the Bun specifics/);
+  assert.match(out.text, /Reference implementation from the canonical convention package — translate to this stack; the core obligation is authoritative/);
   assert.match(out.text, /tooling\.package_manager: pnpm/, "the active stack's own profile value is delivered");
   assert.match(out.text, /Keys without a value in the ts-hexagon profile/);
   assert.ok(out.text.indexOf("Core obligation") < out.text.indexOf("Reference implementation"), "core precedes the example");
@@ -26,7 +26,7 @@ test("SN-004: another stack gets core + profile + labelled Bun reference, flagge
 
 test("arm (b) of the second-stack experiment: core + profile only, no Bun reference", () => {
   const out = renderForStack(rec("coder.runtime.single-lockfile"), "ts-hexagon", { profile: hex, bunReference: false });
-  assert.doesNotMatch(out.text, /Reference implementation in ATDD-Bun/);
+  assert.doesNotMatch(out.text, /Reference implementation from the canonical convention package/);
   assert.equal(out.realization, "agent-derived (unverified)");
 });
 

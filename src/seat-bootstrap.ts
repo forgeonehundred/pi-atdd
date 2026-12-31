@@ -23,7 +23,7 @@ export function bootstrapSeatFromEnv(env: NodeJS.ProcessEnv): BootstrappedSeat {
     throw new Error("no ATDD execution binding to bootstrap; missing " + missingExecutionVariables(env).join(", "));
   }
   if (config.mode !== "standalone")
-    throw new Error("only standalone seats are bootstrapped here; Flow-owned seats are provisioned by Flow");
+    throw new Error("only standalone seats are bootstrapped here; managed seats must be provisioned by their controller");
   const bound = bootstrapSeat(config);
   return {
     seatAddress: bound.seatAddress, executionId: bound.executionId, sessionId: bound.sessionId,

@@ -2,10 +2,13 @@
 
 These are blockers or unresolved questions, not completed work. Severity reflects consequence, not probability. Required merge controls stay independent of Pi.
 
+> **Historical/package-tied test plan:** Bun/Flow references below describe pinned convention content and past test scenarios, not separate runtime integrations.
+
 | Risk | Source evidence | Failure to simulate | Required treatment |
 |---|---|---|---|
 | R01 High: model ignores convention | Pi agent hooks only supply messages; tools such as shell commands can bypass read/edit hooks | Worker writes a violating file via bash or agent crash | Context injection is assistance, not authorization; CI independently verifies mandatory invariants |
 | R02 High: source graph drift | ATDD YAML and relationship graph evolve separately | Content edits without source revision update, duplicate IDs, missing nodes, duplicate YAML keys | SHA-256 content lock and explicit failing validation |
+
 | R03 High: source statements overlap or contradict | Flow lifecycle convention versus currently injected handover prompt | Compaction permitted by target, prohibited by runtime instruction | Record both versions; choose through owner-approved transition, test both paths |
 | R04 High: active merge gate lost | Bun-generated CI, ratchet and branch status checks | Remove Bun before new job is required | Parallel CI, exact status-check migration, rollback available |
 | R05 High: stale JJ base accepted | Flow src/vcs.ts and src/tasks.ts | Integration head moves after driver starts; unrelated commit appears at delivery head | Exact base check, ancestry, conflict and fast-forward/clean state verification |

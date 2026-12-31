@@ -91,7 +91,7 @@ export function renderForStack(rec: NeutralRecord, stack: string, opts: RenderOp
   lines.push("", "Profile values for " + stack + ":", ...(have.length ? have.map(x => "- " + x) : ["- (none)"]));
   if (missing.length) lines.push("Keys without a value in the " + stack + " profile (derive from the codebase): " + missing.join(", "));
   if (opts.bunReference !== false) {
-    lines.push("", "Reference implementation in ATDD-Bun — translate to this stack; the core obligation is authoritative, not the Bun specifics:",
+    lines.push("", "Reference implementation from the canonical convention package — translate to this stack; the core obligation is authoritative:",
       renderSidecar(bunRealization(rec, root)).trimEnd());
     const only = rec.bunOnly as { item: string; text: string; reason: string }[];
     if (only.length) lines.push("", "Bun-only context (not an obligation on this stack):", ...only.map(b => "- " + b.text + " (" + b.reason + ")"));

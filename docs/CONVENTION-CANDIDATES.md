@@ -1,5 +1,7 @@
 # Policy extraction candidates — proposed, not activated
 
+> **Historical/package-tied inventory:** Upstream repository paths and toolkit names identify source context for these proposed rules, not current runtime integration requirements.
+
 Principle: if existing code encodes WHAT is permitted or expected, consider a convention. If it verifies current reality, owns atomic state transitions, or prevents concurrent writers, it stays code. A proposal is not permission to weaken upstream rules.
 
 | Candidate | Current source of truth | Proposed declarative obligation | Must remain executable | Migration danger |

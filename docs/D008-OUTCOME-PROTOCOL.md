@@ -1,5 +1,7 @@
 # PLT-69 / D008 — Decision effectiveness (MANDATORY, not yet verified)
 
+> **Historical/package-tied protocol:** References to Bun/Flow below identify pinned convention content and historical test scenarios; they do not imply separate runtime integrations.
+
 **Current D008 result: NO VALID EFFECTIVENESS COMPARISON.** A real two-agent Qwen2.5-Coder-0.5B paired Pi/JJ smoke was executed on 2026-11-18 with and without `pi-atdd`, but neither coder nor reviewer executed a Pi tool in either condition. Neither condition changed source or cleared the independent acceptance (1 pass / 2 fail). It is **UNQUALIFIED_TOOL_USE**, not proof of an improvement or regression. See [pilot report](../experiments/weak-model-pi-jj/REPORT.md) and [controlled run](https://github.com/afokapu/pi-atdd/actions/runs/44305368083). The existing tests/effectiveness.test.ts uses *fixture worktrees* to detect false claims and does not establish model effectiveness.
 
 ## Hypothesis and control

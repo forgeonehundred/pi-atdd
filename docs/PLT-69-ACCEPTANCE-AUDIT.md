@@ -2,6 +2,8 @@
 
 **Parent:** [PLT-69](https://linear.app/forge100/issue/PLT-69). **Code:** [stacked PR #2](https://github.com/afokapu/pi-atdd/pull/2), based on the PR #1 branch. **Verdict:** RETURN / PARTIAL, not ready to declare all acceptance criteria complete. Do not merge PR #2 or retire the old toolkits based on typecheck/smoke tests alone.
 
+> **Historical/package-tied audit:** Toolkit names below identify pinned canonical package content used by this audit, not separate runtime integrations.
+
 The eight canonical Given/When/Then acceptance files are in plan/acceptances/E002-* and are checked with the unchanged ATDD-Bun acceptance V2 schema. Test source markers are structural connections; evidence below states what each test actually proves.
 
 | Criterion | Implementation / evidence | Author status |

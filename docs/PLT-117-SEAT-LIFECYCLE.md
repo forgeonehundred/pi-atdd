@@ -2,7 +2,7 @@
 
 Status: implementation in [PLT-117](https://linear.app/forge100/issue/PLT-117).
 Delivery branch: `feature/plt-117-make-atdd-execution-resumable-across-seats`.
-This is an adapter contract, **not** a second task/seat registry or evidence of completed acceptance.
+This is an adapter contract, **not** a second task/seat registry or evidence of completed acceptance. References to Flow later in this document describe historical external-adapter behavior or pinned convention-package content; they do not require a Flow runtime integration.
 
 ## Visual summary
 
