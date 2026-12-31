@@ -63,7 +63,7 @@ Declare an additive catalog and selectors:
 schema: pi-atdd/config/v2
 # Optional: enables coach.workflow.lifecycle when a durable workflow root is configured.
 workflow:
-  root: .atdd-flow
+  root: .workflow
 extraSources:
   - id: my-project
     kind: extension
@@ -81,9 +81,9 @@ Use `npm run atdd -- digest --source extra --kind extension` in a development ch
 
 ## Current scope and exclusions
 
-Implemented: TypeScript graph parser, locked offline convention package, on-demand context resolution through Pi, pre-edit guidance, explicit test runner, Given/When/Then acceptance records validated against the package's pinned acceptance schema, real Pi package-install smoke, source-level migration ledger and adversarial tests.
+Implemented: TypeScript graph parser, locked offline convention package, on-demand context resolution through Pi, pre-edit guidance, explicit test runner, Given/When/Then acceptance records validated against the pinned acceptance schema, real Pi package-install smoke, source-level migration ledger and adversarial tests.
 
-Not yet proven: complete rule activation for all 358 nodes, closure of external graph dependencies, extraction of code-embedded policies, acceptance traceability parity, Jujutsu integration branches, durable agent messaging, Linear integration, or a safe consumer cutover. Existing legacy-toolkit consumers remain unchanged. PR #1 is a draft; **do not treat catalog presence as full graph or verification parity**.
+Not yet proven: complete rule activation for all 358 nodes, closure of external graph dependencies, extraction of code-embedded policies, acceptance traceability parity, Jujutsu integration branches, durable agent messaging, Linear integration, or a safe consumer cutover. PR #1 is a draft; **do not treat catalog presence as full graph or verification parity**.
 
 [Acceptance audit](docs/ACCEPTANCE-AUDIT.md) · [Migration ledger](docs/MIGRATION-LEDGER.md) · [Code-to-convention candidates](docs/CONVENTION-CANDIDATES.md) · [Adversarial checks](docs/ADVERSARIAL-TEST-PLAN.md)
 
@@ -96,7 +96,7 @@ Not yet proven: complete rule activation for all 358 nodes, closure of external 
 
 The Pi adapter now uses a **positive, typed, provenance-aware inference engine** instead of keyword/path matching alone. Existing selectors emit explicit evidence facts; TypeScript inference derives applicable rules and transitive mandatory requirements. Adapter-authored facts include observed task/operation/file/layer and (only from a trusted provider) phase/authority. Absent facts remain UNKNOWN, not false or waived.
 
-The engine materializes finite recursive positive rules, keeps independent proof supports, and performs dependency-directed deletion plus local rederivation to remove obsolete evidence—including recursive cycles without surviving base facts. The original offline convention-package YAML, dispositions, and 508 relationship edges remain byte-identical; the 44 external references are still reported and missing mandatory dependencies make a context INCOMPLETE.
+The engine materializes finite recursive positive rules, keeps independent proof supports, and performs dependency-directed deletion plus local rederivation to remove obsolete evidence—including recursive cycles without surviving base facts. The pinned convention data, dispositions, and 508 relationship edges remain byte-identical; the 44 external references are still reported and missing mandatory dependencies make a context INCOMPLETE.
 
 Pi sends the relevant original guidance, canonical source, provenance digest, proof facts and authored relationship reasons within a bounded context. First-edit guidance is not an enforcement claim. A read-only Git/JJ observer attempts to notice changes made via shell/custom tools after execution and informs Pi; if the repository cannot be inspected, the result is UNKNOWN and CI remains authoritative.
 
