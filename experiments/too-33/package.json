@@ -1,0 +1,11 @@
+{
+  "name": "too-33-t9-expression-research",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "compare": "node --experimental-strip-types compare.mjs"
+  },
+  "dependencies": {
+    "@forgeonehundred/frg-t9-semantic-compiler": "github:forgeonehundred/t9-compiler#960b64cdded5291fd4aa4498c84c8e4ae9f8a26a"
+  }
+}

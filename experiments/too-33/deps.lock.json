@@ -1,0 +1,33 @@
+{
+  "schema": "too-33/dependencies/v1",
+  "dependencies": [
+    {
+      "name": "@forgeonehundred/frg-t9-semantic-compiler",
+      "source": "https://github.com/forgeonehundred/t9-compiler.git",
+      "commit": "960b64cdded5291fd4aa4498c84c8e4ae9f8a26a",
+      "version": "0.4.4",
+      "install": "npm ci --prefix experiments/too-33"
+    },
+    {
+      "name": "semantic-composition-kernel",
+      "source": "https://github.com/forgeonehundred/semantic-composition-kernel.git",
+      "commit": "b0b62ac4b908bf5d794ee7f4b6a5577bdaaf8c31",
+      "version": "0.2.3",
+      "install": "git checkout b0b62ac4b908bf5d794ee7f4b6a5577bdaaf8c31 inside experiments/too-33/deps/semantic-composition-kernel; cargo unavailable in this environment"
+    },
+    {
+      "name": "change-accounting-standard",
+      "source": "https://github.com/forgeonehundred/change-accounting-standard.git",
+      "commit": "ba37b2ea5d0250b72d39d4578261fef39133ef6f",
+      "version": "0.1.0",
+      "install": "git checkout ba37b2ea5d0250b72d39d4578261fef39133ef6f inside experiments/too-33/deps/change-accounting-standard; cargo unavailable in this environment"
+    },
+    {
+      "name": "storymaker",
+      "source": "https://github.com/forgeonehundred/storymaker.git",
+      "commit": "11963c37ac4cbfea52daae018b7355cad3f726a5",
+      "version": "dos-play (private Bun application)",
+      "install": "bun install --frozen-lockfile inside experiments/too-33/deps/storymaker"
+    }
+  ]
+}
