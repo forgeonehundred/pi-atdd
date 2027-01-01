@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "test": "node --test engineering-domain.test.mjs",
     "compare": "node --experimental-strip-types compare.mjs"
   },
   "dependencies": {
