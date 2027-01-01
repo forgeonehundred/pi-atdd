@@ -6,7 +6,8 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { stringify } from "yaml";
 import { bundledSources, GraphError, loadCatalog, packageRoot, readYaml, type Selector } from "./catalog.ts";
-import { DEFAULT_PROFILE, profileByName, type StructureProfile } from "./profile.ts";
+import { loadCatalogV2 } from "./neutral-render.ts";
+import { DEFAULT_PROFILE, loadProfile, profileByName, type StructureProfile } from "./profile.ts";
 
 export type FileKindEntry = { name?: string; values: string[]; prefixes?: string[]; paths?: string[]; roles?: string[]; roots?: string[] };
 export type Policy = { edit_rules: string[]; edit_kinds?: Record<string, string[]>; profile_observed_kinds: string[]; operations: Record<string, string>; file_kinds: FileKindEntry[] };
@@ -33,6 +34,8 @@ export function loadPolicy(file: string): Policy {
 }
 
 function neutralFiles(dir: string): string[] {
+  const v2 = loadCatalogV2(dir);
+  if (v2) return v2.ruleFiles;
   return readdirSync(dir).sort().flatMap(name => {
     const path = join(dir, name);
     return statSync(path).isDirectory() ? neutralFiles(path) : name.endsWith(".json") ? [path] : [];
@@ -60,7 +63,7 @@ export function generateSelectors(opts: { neutralRoot: string; policy: Policy; r
   const count = (map: Record<string, number>, key: string) => { map[key] = (map[key] ?? 0) + 1; };
   const selectors: Selector[] = [];
   for (const file of neutralFiles(opts.neutralRoot)) {
-    const doc = JSON.parse(readFileSync(file, "utf8")) as { rule_id: string; core?: { activation?: { facts?: Array<
+    const doc = (file.endsWith(".yaml") ? readYaml(file) : JSON.parse(readFileSync(file, "utf8"))) as { rule_id: string; core?: { activation?: { facts?: Array<
       { fact: string; values?: string[]; observability: string }> } } };
     const all = doc.core?.activation?.facts ?? [];
     const id = doc.rule_id, facts = all.filter(f => f.observability === "observable_now");
@@ -125,10 +128,12 @@ export function renderGenerated(selectors: Selector[]): string {
 }
 
 export function main(): number {
+  const v2 = loadCatalogV2(packageRoot);
   const catalog = loadCatalog(bundledSources(), packageRoot);
-  const { selectors, report } = generateSelectors({ neutralRoot: join(packageRoot, "conventions-neutral"),
-    policy: loadPolicy(join(packageRoot, "selectors/generation-policy.yaml")),
-    ruleIds: new Set(catalog.rules.keys()), profile: profileByName(DEFAULT_PROFILE),
+  const { selectors, report } = generateSelectors({ neutralRoot: v2 ? packageRoot : join(packageRoot, "conventions-neutral"),
+    policy: loadPolicy(join(packageRoot, v2 ? v2.catalog.selectors : "selectors", "generation-policy.yaml")),
+    ruleIds: new Set(catalog.rules.keys()),
+    profile: v2 ? loadProfile(join(packageRoot, v2.catalog.profiles, "stacks", "default.json")) : profileByName(DEFAULT_PROFILE),
     edges: catalog.edges, unresolvedEdges: catalog.unresolvedEdges });
   process.stdout.write(renderGenerated(selectors));
   console.error(JSON.stringify({ generated: selectors.length, withObservableFileKind: report.withObservableFileKind.length,

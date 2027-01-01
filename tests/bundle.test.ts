@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { bundledSources, digestSource, loadCatalog, loadConfig, resolveContext, GraphError } from "../src/catalog.ts";
+import { bundledSources, canonicalRuleId, digestSource, loadCatalog, loadConfig, resolveContext, GraphError, type SourceKind } from "../src/catalog.ts";
 import { ReasoningSession } from "../src/reasoning-context.ts";
 
 // PLT-98 pin: ids, kinds, revisions and digests come from vendor/catalog.lock.json, never from counts.
@@ -19,6 +19,37 @@ const COACH_RULE_IDS = [
   "coach.naming.instance-label", "coach.policy.action-tiers", "coach.policy.unclear-risk-higher-tier",
   "coach.policy.trivial-request", "coach.policy.decision-log", "coach.role.orchestrate-not-build",
 ];
+
+test("catalog v2 canonical source loads from an explicit root, verifies digest, aliases split parents and resolves selectors", () => {
+  const root = mkdtempSync(join(tmpdir(), "pi-atdd-catalog-v2-"));
+  try {
+    const rule = join(root, "rules/tester/activation/tester.activation.rule.yaml");
+    mkdirSync(join(root, "rules/tester/activation"), { recursive: true });
+    writeFileSync(rule, "rule_id: tester.activation.rule\nkind: policy\nstatus: active\nstatement: Match this path\ncontent: { summary: test }\n");
+    writeFileSync(join(root, "relationships.yaml"), "schema_version: 1.0.0\nnodes: [tester.activation.rule]\nedges: []\n");
+    mkdirSync(join(root, "conventions"), { recursive: true });
+    writeFileSync(join(root, "conventions/aliases.json"), JSON.stringify({ splitParts: { "tester.activation.old": "tester.activation.old-part" }, splitPartParents: { "tester.activation.old-part": "tester.activation.rule" } }));
+    const catalog = { schema: "atdd-conventions/catalog/v2", version: "test", rules: { dir: "rules", suffix: ".yaml", count: 1 },
+      relationships: "relationships.yaml", selectors: "selectors", profiles: "profiles", aliases: "conventions/aliases.json", sha256: "0".repeat(64) };
+    writeFileSync(join(root, "catalog.json"), JSON.stringify(catalog));
+    catalog.sha256 = digestSource(root, "canonical" as SourceKind);
+    writeFileSync(join(root, "catalog.json"), JSON.stringify(catalog));
+
+    const sources = bundledSources(root);
+    assert.equal(sources.length, 1);
+    assert.equal(sources[0]?.kind, "canonical");
+    const loaded = loadCatalog(sources, root);
+    assert.equal(loaded.rules.size, 1);
+    assert.equal(canonicalRuleId(loaded, "tester.activation.old"), "tester.activation.rule");
+    const selectors = [{ id: "fixture", rules: ["tester.activation.rule"], paths: ["src/feature/**"] }];
+    assert.equal(resolveContext(loaded, selectors, "inspect", ["src/feature/entry.ts"], "edit").status, "matched");
+    assert.equal(resolveContext(loaded, selectors, "inspect", ["README.md"], "edit").status, "unresolved");
+    assert.throws(() => loadCatalog([{ ...sources[0]!, sha256: "0".repeat(64) }], root), /source drift/i);
+    catalog.schema = "atdd-conventions/catalog/v1";
+    writeFileSync(join(root, "catalog.json"), JSON.stringify(catalog));
+    assert.throws(() => bundledSources(root), /catalog schema/i);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
 
 test("canonical package pin delivers planner presentation identity", () => {
   const manifest = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));

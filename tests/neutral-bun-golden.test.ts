@@ -31,13 +31,13 @@ test("SN-001: render(stack=bun) equals the frozen v0.2.0-bun-baseline text, per 
     assert.ok(e, r.rule_id + " is a frozen sidecar entry or split part");
     if (manifest.entries[r.rule_id]) {
       assert.equal(r.legacyId, e.legacyId ?? r.rule_id, r.rule_id + ": legacy id");
-      assert.equal(r.realizations.bun.part, undefined, r.rule_id + ": single rewrite has no part");
+      assert.equal(r.realizations!.bun.part, undefined, r.rule_id + ": single rewrite has no part");
     } else {
       assert.equal(splitPartAliases[r.legacyId], r.rule_id, r.rule_id + ": legacy part id resolves to this part");
-      assert.equal(r.realizations.bun.part, r.legacyId, r.rule_id + ": realization is its legacy part");
+      assert.equal(r.realizations!.bun.part, r.legacyId, r.rule_id + ": realization is its legacy part");
     }
-    assert.equal(r.realizations.bun.sidecar, "conventions-sidecar/" + e.file, r.rule_id + ": realization file");
-    assert.equal(r.realizations.bun.sha256, e.sidecarSha256, r.rule_id + ": realization pinned to the frozen digest");
+    assert.equal(r.realizations!.bun.sidecar, "conventions-sidecar/" + e.file, r.rule_id + ": realization file");
+    assert.equal(r.realizations!.bun.sha256, e.sidecarSha256, r.rule_id + ": realization pinned to the frozen digest");
     const out = renderForStack(r, "bun");
     assert.equal(out.realization, "curated");
     assert.equal(out.text, readFileSync(join(ROOT, "tests/golden/bun", r.rule_id + ".txt"), "utf8"), r.rule_id + ": golden");
@@ -47,7 +47,7 @@ test("SN-001: render(stack=bun) equals the frozen v0.2.0-bun-baseline text, per 
 test("a tampered Bun realization is refused, not rendered", () => {
   const r = records[0];
   const tmp = mkdtempSync(join(tmpdir(), "plt84-"));
-  const rel = r.realizations.bun.sidecar;
+  const rel = r.realizations!.bun.sidecar;
   cpSync(join(CONVENTIONS_ROOT, "conventions-sidecar"), join(tmp, "conventions-sidecar"), { recursive: true });
   writeFileSync(join(tmp, rel), readFileSync(join(CONVENTIONS_ROOT, rel), "utf8").replace(/"then": "/, '"then": "X'));
   assert.throws(() => renderForStack(r, "bun", { root: tmp }), /differs from its pinned/);

@@ -3,7 +3,9 @@
 import { CONVENTIONS_ROOT } from "../src/convention-package.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadCatalog, loadConfig, resolveContext, readYaml } from "../src/catalog.ts";
@@ -19,6 +21,34 @@ const generate = () => generateSelectors({ neutralRoot: join(CONVENTIONS_ROOT, "
 const generated = generate();
 const ids = (task: string, path: string, operation: string) =>
   resolveContext(catalog, config.selectors, task, [path], operation, 100).matchingIds;
+
+test("selector generation reads catalog-v2 YAML rules through the flat digest-verified file set", () => {
+  const root = mkdtempSync(join(tmpdir(), "too-37-selectors-"));
+  try {
+    const rulePath = "rules/tester/acceptance/tester.acceptance.binding-declared.yaml";
+    mkdirSync(join(root, rulePath, ".."), { recursive: true });
+    writeFileSync(join(root, rulePath), ["rule_id: tester.acceptance.binding-declared", "statement: Test rule", "content: {}",
+      "core:", "  activation:", "    facts:", "      - fact: file_kind", "        values: [typescript]", "        observability: observable_now", ""].join("\n"));
+    writeFileSync(join(root, "relationships.yaml"), "nodes: [tester.acceptance.binding-declared]\nedges: []\n");
+    const paths = [rulePath, "relationships.yaml"];
+    const hash = createHash("sha256");
+    for (const path of paths) {
+      const name = Buffer.from(path), bytes = readFileSync(join(root, path));
+      const n = Buffer.alloc(8), m = Buffer.alloc(8); n.writeBigUInt64BE(BigInt(name.length)); m.writeBigUInt64BE(BigInt(bytes.length));
+      hash.update(n).update(name).update(m).update(bytes);
+    }
+    writeFileSync(join(root, "catalog.json"), JSON.stringify({ schema: "atdd-conventions/catalog/v2", version: "test",
+      rules: { dir: "rules", suffix: ".yaml", count: 1 }, relationships: "relationships.yaml", selectors: "selectors",
+      profiles: "profiles", aliases: "conventions/aliases.json", sha256: hash.digest("hex") }));
+
+    const generatedV2 = generateSelectors({ neutralRoot: root,
+      policy: { edit_rules: ["tester.acceptance.binding-declared"], profile_observed_kinds: [], operations: { edit: "edit" },
+        file_kinds: [{ name: "typescript", values: ["typescript"], paths: ["tests/**/*.ts"] }] },
+      ruleIds: new Set(["tester.acceptance.binding-declared"]), profile: config.profile, edges: [], unresolvedEdges: [] });
+    assert.deepEqual(generatedV2.selectors[0]?.rules, ["tester.acceptance.binding-declared"]);
+    assert.deepEqual(generatedV2.selectors[0]?.paths, ["tests/**/*.ts"]);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
 
 test("the committed generated selectors equal a fresh generation (no hand edits, no drift)", () => {
   assert.equal(readFileSync(join(CONVENTIONS_ROOT, "selectors/generated.yaml"), "utf8"), renderGenerated(generated.selectors));

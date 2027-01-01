@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync } from "node:fs";
-import { isAbsolute, join, relative, resolve } from "node:path";
+import { basename, isAbsolute, join, relative, resolve } from "node:path";
 import { CONVENTIONS_ROOT } from "./convention-package.ts";
 import { parseDocument } from "yaml";
 import { DEFAULT_PROFILE, expandRoleSelectors, loadProfile, profileByName, type StructureProfile } from "./profile.ts";
@@ -10,7 +10,7 @@ import {
 } from "./vocabulary.ts";
 
 export class GraphError extends Error {}
-export type SourceKind = "bun" | "flow" | "extension";
+export type SourceKind = "bun" | "flow" | "extension" | "canonical";
 export type SourceSpec = { id: string; path: string; kind: SourceKind; sha256: string; revision?: string; overrides?: string[] };
 export type Convention = {
   id: string; file: string; source: string; statement: string; kind: string;
@@ -39,6 +39,8 @@ export type Catalog = {
   unresolvedEdges: Relation[];
   /** PLT-87: pre-rename id -> current id, for every renamed rule present in this catalog. */
   aliases: Map<string, string>;
+  /** Canonical v2 split-part id -> its graph-level parent id. */
+  splitPartParents: Map<string, string>;
 };
 export type Selector = {
   id: string; rules: string[]; operations?: string[];
@@ -72,7 +74,55 @@ function fileTree(folder: string): string[] {
   return out;
 }
 
+type CanonicalCatalogV2 = { rules: { dir: string; suffix: string; count: number }; relationships: string; selectors: string; profiles: string; aliases: string; sha256: string };
+function catalogV2(root: string): CanonicalCatalogV2 | null {
+  const file = join(root, "catalog.json");
+  if (!existsSync(file)) return null;
+  let raw: Record<string, unknown>;
+  try { const value: unknown = JSON.parse(readFileSync(file, "utf8")); raw = obj(value); }
+  catch (error) { throw new GraphError("invalid catalog.json: " + String(error)); }
+  const safe = (value: unknown, field: string): string => {
+    if (typeof value !== "string" || !value || isAbsolute(value) || value.split(/[\\/]/).includes(".."))
+      throw new GraphError("invalid canonical catalog path: " + field);
+    return value;
+  };
+  if (raw.schema !== "atdd-conventions/catalog/v2" || typeof raw.version !== "string" || !raw.version)
+    throw new GraphError("invalid canonical catalog schema or version");
+  const ruleData = obj(raw.rules);
+  const catalog: CanonicalCatalogV2 = { rules: { dir: safe(ruleData.dir, "rules.dir"), suffix: safe(ruleData.suffix, "rules.suffix"), count: ruleData.count as number },
+    relationships: safe(raw.relationships, "relationships"), selectors: safe(raw.selectors, "selectors"), profiles: safe(raw.profiles, "profiles"),
+    aliases: safe(raw.aliases, "aliases"), sha256: String(raw.sha256 ?? "") };
+  if (catalog.rules.suffix !== ".yaml" || !Number.isSafeInteger(catalog.rules.count) || catalog.rules.count < 0 ||
+      catalog.relationships !== "relationships.yaml" || !/^[a-f0-9]{64}$/.test(catalog.sha256))
+    throw new GraphError("invalid canonical catalog metadata or sha256");
+  return catalog;
+}
+function canonicalRuleFiles(root: string, catalog: CanonicalCatalogV2): string[] {
+  const base = resolve(root), directory = resolve(base, catalog.rules.dir), rel = relative(base, directory);
+  if (rel.startsWith("..") || isAbsolute(rel) || !existsSync(directory) || !lstatSync(directory).isDirectory())
+    throw new GraphError("missing canonical rules directory " + directory);
+  const files: string[] = [];
+  const walk = (dir: string) => { for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const path = join(dir, entry.name);
+    if (entry.isSymbolicLink()) throw new GraphError("symlink is forbidden in canonical rules: " + path);
+    if (entry.isDirectory()) walk(path); else if (entry.isFile() && entry.name.endsWith(catalog.rules.suffix)) files.push(path);
+  } };
+  walk(directory);
+  files.sort((a, b) => {
+    const left = relative(base, a).replaceAll("\\", "/"), right = relative(base, b).replaceAll("\\", "/");
+    return left < right ? -1 : left > right ? 1 : 0;
+  });
+  if (files.length !== catalog.rules.count) throw new GraphError("canonical rule count mismatch: " + files.length + " != " + catalog.rules.count);
+  return files;
+}
 function filesFor(root: string, kind: SourceKind): string[] {
+  if (kind === "canonical") {
+    const catalog = catalogV2(root);
+    if (!catalog) throw new GraphError("canonical source requires catalog.json v2");
+    const relationship = join(root, catalog.relationships);
+    if (!existsSync(relationship)) throw new GraphError("missing canonical relationship graph: " + relationship);
+    return [...canonicalRuleFiles(root, catalog), relationship];
+  }
   const folders = kind === "bun" ? ["conventions", "planner-nodes/nodes"] : ["conventions"];
   const files = folders.flatMap(folder => fileTree(join(root, folder)));
   if (kind === "bun" || kind === "extension") {
@@ -118,8 +168,8 @@ export const CONVENTION_ID = /^(planner|tester|coder|reviewer|coach|shared)\.[a-
 /** Old (v0.2.0) id -> profile-first id, shipped with the package (conventions/aliases.json).
  * Includes the legacy split-part ids (`splitParts`, PLT-87) and the ids renamed by the PLT-103 vocabulary change
  * (`renamedRuleIds`): they resolve like any other legacy id. */
-export function bundledAliases(): Map<string, string> {
-  const path = join(packageRoot, "conventions/aliases.json");
+export function bundledAliases(root = packageRoot): Map<string, string> {
+  const path = join(root, catalogV2(root)?.aliases ?? "conventions/aliases.json");
   if (!existsSync(path)) return new Map();
   const data = JSON.parse(readFileSync(path, "utf8")) as {
     aliases?: Record<string, string>; splitParts?: Record<string, string>; renamedRuleIds?: Record<string, string>;
@@ -129,8 +179,8 @@ export function bundledAliases(): Map<string, string> {
 }
 /** PLT-119: split part id -> the loaded parent rule it was split from (conventions/aliases.json `splitPartParents`).
  * The parts are sidecar and neutral records, not loaded rules, so a legacy part id resolves to the parent. */
-export function bundledSplitParents(): Map<string, string> {
-  const path = join(packageRoot, "conventions/aliases.json");
+export function bundledSplitParents(root = packageRoot): Map<string, string> {
+  const path = join(root, catalogV2(root)?.aliases ?? "conventions/aliases.json");
   if (!existsSync(path)) return new Map();
   const data = JSON.parse(readFileSync(path, "utf8")) as { splitPartParents?: Record<string, string> };
   return new Map(Object.entries(data.splitPartParents ?? {}));
@@ -138,6 +188,13 @@ export function bundledSplitParents(): Map<string, string> {
 /** Resolves an old or current id to the id loaded in this catalog (unknown ids are returned unchanged). */
 export function canonicalRuleId(catalog: Pick<Catalog, "rules" | "aliases">, id: string): string {
   return catalog.rules.has(id) ? id : catalog.aliases.get(id) ?? id;
+}
+/** A parent-level reference resolves to every canonical rule file that replaced that split parent. */
+export function canonicalRuleIds(catalog: Pick<Catalog, "rules" | "aliases" | "splitPartParents">, id: string): string[] {
+  const canonical = canonicalRuleId(catalog, id);
+  if (catalog.rules.has(canonical)) return [canonical];
+  const parts = [...catalog.splitPartParents].filter(([, parent]) => parent === canonical).map(([part]) => part).filter(part => catalog.rules.has(part));
+  return parts.length ? parts.sort() : [];
 }
 /** PLT-103: a declared detector is reported under its pinned upstream name, with the shipped name kept beside it. */
 function detectorNames(shipped: string): { implementationRef: string | null; detectorRef: string | null } {
@@ -210,7 +267,8 @@ export function namingViolations(catalog: Pick<Catalog, "rules">): string[] {
     if (!CONVENTION_ID.test(id)) { out.push(id + ": id does not match <profile>.<area>.<rule>"); continue; }
     const [profile, area] = id.split(".");
     const rel = rule.file.slice(rule.source.length + 1);
-    const want = "conventions/" + profile + "/" + area + "/" + id + ".convention.yaml";
+    const want = rule.source === "canonical" ? "rules/" + profile + "/" + area + "/" + id + ".yaml"
+      : "conventions/" + profile + "/" + area + "/" + id + ".convention.yaml";
     if (rel !== want) out.push(id + ": file " + rel + " should be " + want);
   }
   return out.sort();
@@ -222,15 +280,17 @@ export function loadCatalog(sources: SourceSpec[], cwd: string, options: Catalog
   const edges: Relation[] = [];
   const provenance: Catalog["provenance"] = [];
   for (const src of sources) {
-    if (!src.id || !src.path || !["bun", "flow", "extension"].includes(src.kind))
-      throw new GraphError("source needs id/path and kind bun|flow|extension");
+    if (!src.id || !src.path || !["bun", "flow", "extension", "canonical"].includes(src.kind))
+      throw new GraphError("source needs id/path and kind bun|flow|extension|canonical");
     if (!/^[a-f0-9]{64}$/.test(src.sha256)) throw new GraphError("source must have exact sha256: " + src.id);
     const root = resolve(cwd, src.path);
     if (!existsSync(root) || !lstatSync(root).isDirectory()) throw new GraphError("missing convention directory " + root);
     const digest = digestSource(root, src.kind);
     if (digest !== src.sha256) throw new GraphError("source drift for " + src.id + ": " + digest + " != " + src.sha256);
     provenance.push({ id: src.id, digest, revision: src.revision, path: root });
-    const files = filesFor(root, src.kind).filter(f => f.endsWith(".convention.yaml"));
+    const files = filesFor(root, src.kind).filter(f => src.kind === "canonical"
+      ? f.endsWith(".yaml") && f !== join(root, catalogV2(root)!.relationships)
+      : f.endsWith(".convention.yaml"));
     const localIds = new Set<string>();
     const declaredOverrides = new Set(src.overrides ?? []);
     if (declaredOverrides.size !== (src.overrides ?? []).length || (declaredOverrides.size > 0 && src.kind !== "extension"))
@@ -238,6 +298,8 @@ export function loadCatalog(sources: SourceSpec[], cwd: string, options: Catalog
     for (const file of files) {
       const yaml = readYaml(file), id = str(yaml.rule_id);
       if (!id || localIds.has(id)) throw new GraphError("missing/duplicate convention ID " + id + " at " + file);
+      if (src.kind === "canonical" && id !== basename(file, catalogV2(root)!.rules.suffix))
+        throw new GraphError(file + ": rule_id does not match filename");
       const replacing = rules.has(id);
       if (replacing && (!declaredOverrides.delete(id) || src.kind !== "extension"))
         throw new GraphError("missing/unauthorized convention override " + id + " at " + file);
@@ -260,7 +322,11 @@ export function loadCatalog(sources: SourceSpec[], cwd: string, options: Catalog
     const graph = readYaml(path), nodes = graph.nodes, relations = graph.edges;
     if (!Array.isArray(nodes) || !nodes.every(n => typeof n === "string") || new Set(nodes).size !== nodes.length)
       throw new GraphError(path + ": invalid node registry");
-    if (nodes.length !== localIds.size || nodes.some(n => !localIds.has(n)))
+    if (src.kind === "canonical") {
+      const parts = bundledSplitParents(root);
+      const graphIds = new Set([...localIds].map(id => parts.get(id) ?? id));
+      if (nodes.some(n => !graphIds.has(n))) throw new GraphError(path + ": node registry references an unknown canonical rule");
+    } else if (nodes.length !== localIds.size || nodes.some(n => !localIds.has(n)))
       throw new GraphError(path + ": node registry does not match source convention nodes");
     if (!Array.isArray(relations)) throw new GraphError(path + ": missing relationship list");
     for (const value of relations) {
@@ -281,18 +347,22 @@ export function loadCatalog(sources: SourceSpec[], cwd: string, options: Catalog
     legacy.disposition = legacyTermsPhase({ release, today });
   }
   const aliases = new Map<string, string>();
-  const parents = bundledSplitParents();
-  for (const [old, named] of bundledAliases()) {
+  const canonicalRoot = sources.find(source => source.kind === "canonical")?.path;
+  const aliasesRoot = canonicalRoot ?? packageRoot;
+  const parents = bundledSplitParents(aliasesRoot);
+  for (const [old, named] of bundledAliases(aliasesRoot)) {
     const current = rules.has(named) ? named : parents.get(named) ?? named;
-    if (old !== current && rules.has(current) && !rules.has(old)) aliases.set(old, current);
+    if (old !== current && (rules.has(current) || [...parents.values()].includes(current)) && !rules.has(old)) aliases.set(old, current);
   }
   // Extension graphs may still name pre-rename ids; they resolve to the current rule.
   for (const e of edges) {
     e.source = canonicalRuleId({ rules, aliases }, e.source);
     e.target = canonicalRuleId({ rules, aliases }, e.target);
   }
-  const unresolvedEdges = edges.filter(e => !rules.has(e.source) || !rules.has(e.target));
-  return { rules, edges, provenance, unresolvedEdges, aliases };
+  const splitParentIds = new Set(bundledSplitParents(canonicalRoot ?? packageRoot).values());
+  const known = (id: string) => rules.has(id) || splitParentIds.has(id);
+  const unresolvedEdges = edges.filter(e => !known(e.source) || !known(e.target));
+  return { rules, edges, provenance, unresolvedEdges, aliases, splitPartParents: parents };
 }
 const WORD_CHAR = /[a-z0-9_]/;
 const TOKEN_TRIM = /^[\s()[\]{}"'`,;:<>]+|[\s()[\]{}"'`,;:<>.?!]+$/g;
@@ -371,7 +441,7 @@ export function validateSelectors(catalog: Catalog, selectors: Selector[]): void
       throw new GraphError(item.id + ": invalid actor_roles");
     if (!Array.isArray(item.rules) || !item.rules.length) throw new GraphError(item.id + ": missing rules");
     for (const rule of item.rules) {
-      if (!catalog.rules.has(canonicalRuleId(catalog, rule))) throw new GraphError(item.id + ": unknown rule " + rule);
+      if (!canonicalRuleIds(catalog, rule).length) throw new GraphError(item.id + ": unknown rule " + rule);
     }
     if (!item.always && !item.paths?.length && !item.terms?.length && !item.actor_roles?.length)
       throw new GraphError(item.id + ": selector has no activation predicate");
@@ -398,7 +468,7 @@ export function resolveContext(catalog: Catalog, selectors: Selector[], task: st
       ...(item.always ? ["always"] : []),
     ];
     if (!evidence.length) continue;
-    for (const id of item.rules.map(r => canonicalRuleId(catalog, r))) {
+    for (const id of item.rules.flatMap(r => canonicalRuleIds(catalog, r))) {
       selected.add(id);
       const rs = reasons.get(id) || new Set<string>();
       evidence.forEach(e => rs.add(item.id + ":" + e));
@@ -432,9 +502,11 @@ export function resolveContext(catalog: Catalog, selectors: Selector[], task: st
 }
 /** Fixed, audited snapshots included in the Pi package; no runtime network dependency. */
 export const packageRoot = CONVENTIONS_ROOT;
-export function bundledSources(): SourceSpec[] {
+export function bundledSources(root = packageRoot): SourceSpec[] {
+  const v2 = catalogV2(root);
+  if (v2) return [{ id: "canonical", kind: "canonical", path: root, sha256: v2.sha256 }];
   // Pins belong to the reviewed convention release, not to the harness adapter.
-  const lock = JSON.parse(readFileSync(join(packageRoot, "vendor/catalog.lock.json"), "utf8"));
+  const lock = JSON.parse(readFileSync(join(root, "vendor/catalog.lock.json"), "utf8"));
   if (lock.schema !== "pi-atdd/catalog-lock/v1" || !Array.isArray(lock.sources) || !lock.sources.length)
     throw new GraphError("invalid canonical convention catalog lock");
   const seen = new Set<string>();
@@ -445,7 +517,7 @@ export function bundledSources(): SourceSpec[] {
         typeof src.sha256 !== "string" || !/^[a-f0-9]{64}$/.test(src.sha256))
       throw new GraphError("invalid canonical convention source " + src.id);
     seen.add(src.id);
-    return { ...src, path: join(packageRoot, src.path) };
+    return { ...src, path: join(root, src.path) };
   });
 }
 
@@ -477,19 +549,23 @@ export function applySelectorOverlay(base: Selector[], overlay: unknown): Select
   return [...base.filter(item => !removed.has(item.id)), ...data.selectors as Selector[]];
 }
 /** The bundled registry: hand-written selectors plus those generated from the activation facts (ATD-45). */
-function bundledSelectors(): Selector[] {
-  const base = [...selectorFile(join(packageRoot, "selectors/default.yaml")),
-    ...selectorFile(join(packageRoot, "selectors/generated.yaml"))];
-  const reviewer = join(packageRoot, "selectors/reviewer-v2.yaml");
+function bundledSelectors(root = packageRoot): Selector[] {
+  const directory = catalogV2(root)?.selectors ?? "selectors";
+  const base = [...selectorFile(join(root, directory, "default.yaml")),
+    ...selectorFile(join(root, directory, "generated.yaml"))];
+  const reviewer = join(root, directory, "reviewer-v2.yaml");
   return existsSync(reviewer) ? applySelectorOverlay(base, readYaml(reviewer)) : base;
 }
-export function loadConfig(cwd: string, profile?: StructureProfile): { sources: SourceSpec[]; selectors: Selector[]; profile: StructureProfile } {
+export function loadConfig(cwd: string, profile?: StructureProfile, root = packageRoot): { sources: SourceSpec[]; selectors: Selector[]; profile: StructureProfile } {
   const configPath = resolve(cwd, "atdd-pi.yaml");
-  const defaults = bundledSources();
-  const defaultSelectors = join(packageRoot, "selectors/default.yaml");
+  const v2 = catalogV2(root);
+  const defaults = bundledSources(root);
+  const selectorDirectory = v2?.selectors ?? "selectors";
+  const profileDirectory = v2?.profiles ?? "profiles";
+  const defaultSelectors = join(root, selectorDirectory, "default.yaml");
   if (!existsSync(configPath)) {
-    const prof = profile ?? profileByName(DEFAULT_PROFILE);
-    const selectors = bundledSelectors().filter(selector => selector.id !== "integration-coordinator");
+    const prof = profile ?? (v2 ? loadProfile(join(root, profileDirectory, "stacks", DEFAULT_PROFILE + ".json")) : profileByName(DEFAULT_PROFILE));
+    const selectors = bundledSelectors(root).filter(selector => selector.id !== "integration-coordinator");
     return { sources: defaults, selectors: expandRoleSelectors(selectors, prof), profile: prof };
   }
   const cfg = readYaml(configPath);
@@ -515,7 +591,7 @@ export function loadConfig(cwd: string, profile?: StructureProfile): { sources: 
   const workflow = cfg.workflow as { root?: unknown } | null | undefined;
   const workflowProfileActive = workflow !== null && typeof workflow === "object" &&
     typeof workflow.root === "string" && workflow.root.trim().length > 0;
-  const selectors = (localSelectorPath === undefined ? bundledSelectors() : selectorFile(selectorPath))
+  const selectors = (localSelectorPath === undefined ? bundledSelectors(root) : selectorFile(selectorPath))
     .filter(selector => selector.id !== "integration-coordinator" || workflowProfileActive);
   if (cfg.extraSelectors !== undefined) {
     if (!Array.isArray(cfg.extraSelectors) || !cfg.extraSelectors.every(x => typeof x === "string"))
