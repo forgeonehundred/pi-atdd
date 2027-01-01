@@ -64,6 +64,39 @@ test("PLT-117 A03: in-place model switch preserves owner and blocks stale writer
   } finally { w.cleanup(); }
 });
 
+test("TOO-29 Acceptance-01: a launch-bound repository root checkpoints despite a non-repository cwd", () => {
+  const w = world();
+  try {
+    bootstrapSeat(w.config);
+    const config = { ...w.config, binding: { ...w.config.binding, repoRoot: w.repo } };
+    const cp = recordSeatCheckpoint(config, "session-a", join(w.root, "not-a-repo"), verified);
+    assert.deepEqual(cp.revision, vcsHead(w.repo));
+    assert.equal(cp.revision.head, vcsHead(w.repo).head);
+  } finally { w.cleanup(); }
+});
+
+test("TOO-29 Acceptance-03: a legacy lease without a repository root keeps cwd checkpoint behavior", () => {
+  const w = world();
+  try {
+    bootstrapSeat(w.config);
+    const cp = recordSeatCheckpoint(w.config, "session-a", w.repo, verified);
+    assert.deepEqual(cp.revision, vcsHead(w.repo));
+  } finally { w.cleanup(); }
+});
+
+test("TOO-29 Acceptance-02: checkpoint failure is surfaced as an error, not a warning", () => {
+  const w = world();
+  try {
+    bootstrapSeat(w.config);
+    const { call } = piHooks({ ...w.env, PI_ATDD_EXECUTION_REPO_ROOT: join(w.root, "not-a-repo") });
+    const messages: string[] = [];
+    call("turn_end", { ...ctxFor(w.repo, "session-a"), ui: { notify: (message: string, level: string) => {
+      messages.push(level + ":" + message);
+    } } });
+    assert.ok(messages.some(message => message.startsWith("error:ATDD seat checkpoint FAILED")), messages.join("\n"));
+  } finally { w.cleanup(); }
+});
+
 test("PLT-117 A04: checkpoint pins real git head, and replacement fences old session", () => {
   const w = world();
   try {
@@ -106,9 +139,10 @@ test("PLT-117 A03/A04: Pi hook blocks stale sessions and authorizes verified suc
     const handlers = new Map<string, Array<(e: any, c: any) => unknown>>();
     const pi = { on: (k: string, f: any) => handlers.set(k, [...(handlers.get(k) || []), f]),
       registerCommand: () => {} };
-    bootstrapSeat(w.config); // the launcher provisions the receipt before Pi starts
-    const controller = registerSeatExecution(pi as any, w.env)!;
-    const context = (id: string) => ({ cwd: w.repo, model: { provider: "provider", id: "model-a" },
+    const env = { ...w.env, PI_ATDD_EXECUTION_REPO_ROOT: w.repo };
+    bootstrapSeat(executionConfigFromEnv(env)!); // the launcher provisions the receipt before Pi starts
+    const controller = registerSeatExecution(pi as any, env)!;
+    const context = (id: string) => ({ cwd: join(w.root, "not-a-repo"), model: { provider: "provider", id: "model-a" },
       isProjectTrusted: () => true, sessionManager: { getSessionId: () => id },
       ui: { notify: () => {} } });
     const call = (hook: string, ctx: ReturnType<typeof context>) =>
