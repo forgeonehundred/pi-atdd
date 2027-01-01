@@ -43,6 +43,17 @@ const toolsFor = (env: NodeJS.ProcessEnv) => {
   return tools;
 };
 
+test("TOO-29 Acceptance-01: the launcher binds an explicit repo root into the seat lease", () => {
+  const w = world();
+  try {
+    const repoRoot = join(w.root, "repo");
+    const plan = planLaunch({ ...coachInput(w.root), repoRoot });
+    assert.equal(plan.env.PI_ATDD_EXECUTION_REPO_ROOT, repoRoot);
+    bootstrapSeatFromEnv(plan.env);
+    assert.equal(readSeatLease(executionConfigFromEnv(plan.env)!.leasePath)?.repoRoot, repoRoot);
+  } finally { w.cleanup(); }
+});
+
 test("ATD-36 A04: a coach from the extension launcher has profile, mode, role, identity, route and a generation-1 seat, and is authorized", async () => {
   const w = world();
   try {

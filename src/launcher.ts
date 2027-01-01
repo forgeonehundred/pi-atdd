@@ -16,7 +16,7 @@ export type LaunchRole = "coach" | "worker" | "reviewer";
 const ROLES: readonly string[] = ["coach", "worker", "reviewer"];
 
 export type LaunchInput = {
-  role?: string; label?: string; cwd?: string; profile?: string; agentDir?: string;
+  role?: string; label?: string; cwd?: string; repoRoot?: string; profile?: string; agentDir?: string;
   project?: string; coach?: string; task?: string; reviewHead?: string;
   model?: string; tier?: string; via?: string; session?: string;
   piArgs?: string[];
@@ -147,7 +147,8 @@ export function planLaunch(input: LaunchInput, deps: LaunchDeps = defaultDeps, p
     PI_CODING_AGENT_DIR: agentDir!, PI_ATDD_MODE: "atdd",
     PI_ATDD_ATTENTION_ROLE: role!, PI_ATDD_ATTENTION_IDENTITY: label!, PI_ATDD_ATTENTION_PROFILE: profile!,
     PI_ATDD_ATTENTION_PROJECT_ID: project!, PI_ATDD_ATTENTION_COACH_ADDRESS: coach!,
-    PI_ATDD_EXECUTION_MODE: "standalone", PI_ATDD_EXECUTION_PROJECT_ID: project!,
+    PI_ATDD_EXECUTION_MODE: "standalone", PI_ATDD_EXECUTION_REPO_ROOT: resolve(text(input.repoRoot) ?? text(input.cwd) ?? "."),
+    PI_ATDD_EXECUTION_PROJECT_ID: project!,
     PI_ATDD_EXECUTION_TASK_ID: coachSeat ? "*" : task!, PI_ATDD_EXECUTION_COACH_ADDRESS: coach!,
     PI_ATDD_EXECUTION_SEAT_ADDRESS: seatAddress, PI_ATDD_EXECUTION_EXECUTION_ID: executionId,
     PI_ATDD_EXECUTION_SESSION_ID: sessionId, PI_ATDD_EXECUTION_MODEL_ID: modelId,
@@ -198,7 +199,7 @@ export function startPi(plan: LaunchPlan, base: NodeJS.ProcessEnv = process.env)
 }
 
 const FLAGS: Record<string, keyof LaunchInput> = {
-  "--role": "role", "--label": "label", "--cwd": "cwd", "--profile": "profile", "--agent-dir": "agentDir",
+  "--role": "role", "--label": "label", "--cwd": "cwd", "--repo-root": "repoRoot", "--profile": "profile", "--agent-dir": "agentDir",
   "--project": "project", "--coach": "coach", "--task": "task", "--review-head": "reviewHead", "--model": "model", "--tier": "tier",
   "--via": "via", "--session": "session",
 };

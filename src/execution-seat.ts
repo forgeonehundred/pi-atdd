@@ -11,7 +11,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, hostname } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, isAbsolute, join, resolve } from "node:path";
 import { holderIsDead, withDurableLock } from "./durable-lock.ts";
 import { decideExecutionTransition, matchesSeatLease,
   type ExecutionBinding, type ExecutionCheckpoint, type SeatLeaseObservation } from "./execution-lifecycle.ts";
@@ -35,7 +35,8 @@ const source = (b: ExecutionBinding): SeatLeaseObservation => ({
 });
 const same = (a: ExecutionBinding, b: ExecutionBinding) =>
   a.projectId === b.projectId && a.taskId === b.taskId &&
-  a.coachAddress === b.coachAddress && a.seatAddress === b.seatAddress;
+  a.coachAddress === b.coachAddress && a.seatAddress === b.seatAddress &&
+  (!a.repoRoot || !b.repoRoot || a.repoRoot === b.repoRoot);
 const serialize = (x: unknown) => JSON.stringify(x, null, 2) + "\n";
 
 /** Every PI_ATDD_EXECUTION_* variable a standalone seat needs; none may be blank (ATD-36). */
@@ -87,10 +88,14 @@ export function executionConfigFromEnv(env: NodeJS.ProcessEnv): SeatRuntimeConfi
     throw new Error("incomplete ATDD execution binding: " + (missing.length
       ? "missing " + missing.join(", ") : "GENERATION must be a positive integer"));
   }
+  const boundRepoRoot = env[prefix + "REPO_ROOT"]?.trim();
+  if (boundRepoRoot && !isAbsolute(boundRepoRoot))
+    throw new Error("PI_ATDD_EXECUTION_REPO_ROOT must be an absolute path");
   const binding: ExecutionBinding = {
     projectId: get("PROJECT_ID"), taskId: get("TASK_ID"), coachAddress: get("COACH_ADDRESS"),
     seatAddress: get("SEAT_ADDRESS"), executionId: get("EXECUTION_ID"), sessionId: get("SESSION_ID"),
     modelId: get("MODEL_ID"), generation, ownerToken: get("OWNER_TOKEN"),
+    ...(boundRepoRoot ? { repoRoot: resolve(boundRepoRoot) } : {}),
   };
   const mode = env.PI_ATDD_EXECUTION_MODE;
   if (mode !== "standalone")
@@ -111,7 +116,8 @@ function parseLease(raw: string): LeaseFile {
       !(v as LeaseFile).binding) throw new Error("malformed ATDD seat lease");
   const b = (v as LeaseFile).binding;
   if (![b.projectId, b.taskId, b.coachAddress, b.seatAddress, b.executionId,
-    b.sessionId, b.modelId, b.ownerToken].every(text) || !number(b.generation))
+    b.sessionId, b.modelId, b.ownerToken].every(text) || !number(b.generation) ||
+      (b.repoRoot !== undefined && (!text(b.repoRoot) || !isAbsolute(b.repoRoot))))
     throw new Error("malformed ATDD seat binding");
   const h = (v as LeaseFile).holder;
   if (!h || !Number.isInteger(h.pid) || h.pid <= 0 || !text(h.host)) throw new Error("malformed ATDD seat holder");
@@ -221,7 +227,7 @@ export function recordSeatCheckpoint(config: SeatRuntimeConfig, sessionId: strin
     schema: "pi-atdd/execution-checkpoint/v1",
     projectId: b.projectId, taskId: b.taskId, coachAddress: b.coachAddress, seatAddress: b.seatAddress,
     sourceExecutionId: b.executionId, sourceSessionId: b.sessionId,
-    revision: vcsHead(cwd), acceptance: "unknown", grant, attention,
+    revision: vcsHead(b.repoRoot ?? cwd), acceptance: "unknown", grant, attention,
   };
   // A refresh must not drop closures a successor has not yet acknowledged.
   const path = join(config.checkpointDir, b.executionId + ".json");
@@ -348,7 +354,7 @@ export function resumeSeatFromCheckpoint(config: SeatRuntimeConfig, input: {
       undeliveredClosed: closedSinceCheckpoint };
     const next = transitionSeatLocked({ ...config, binding: lease.binding }, {
       nextSessionId: input.nextSessionId, modelId: input.modelId, checkpoint,
-      observedHead: vcsHead(input.cwd).head, sourceSettled: false, recoveryAuthorized: true,
+      observedHead: vcsHead(lease.binding.repoRoot ?? input.cwd).head, sourceSettled: false, recoveryAuthorized: true,
     }, nextBinding => atomicJson(join(config.checkpointDir, nextBinding.executionId + ".json"), {
       ...carried, sourceExecutionId: nextBinding.executionId, sourceSessionId: nextBinding.sessionId,
     } satisfies ExecutionCheckpoint));

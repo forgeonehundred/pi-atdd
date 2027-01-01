@@ -130,7 +130,7 @@ export function registerSeatExecution(pi: ExtensionAPI, env: NodeJS.ProcessEnv =
   };
   const activateSuccessor = (x: unknown, cp: ExecutionCheckpoint): void => {
     if (!isContext(x) || !x.isProjectTrusted()) throw new Error("untrusted successor seat");
-    const head = vcsHead(x.cwd);
+    const head = vcsHead(current.binding.repoRoot ?? x.cwd);
     if (head.vcs !== cp.revision.vcs) throw new Error("VCS type changed during handoff");
     current = replaceSeat(current, {
       nextSessionId: x.sessionManager.getSessionId(), modelId: modelName(x.model),
@@ -193,9 +193,10 @@ export function registerSeatExecution(pi: ExtensionAPI, env: NodeJS.ProcessEnv =
     if (!isContext(ctx) || !owns(ctx)) return;
     try {
       const attention = snapshotAttention();
-      if (attention.state !== "verified") return;
+      if (attention.state !== "verified")
+        throw new Error("pending attention cannot be verified for checkpoint");
       recordSeatCheckpoint(current, ctx.sessionManager.getSessionId(), ctx.cwd, attention);
-    } catch (e) { ctx.ui.notify("ATDD seat checkpoint not written: " + String(e), "warning"); }
+    } catch (e) { ctx.ui.notify("ATDD seat checkpoint FAILED; recovery point is not verified: " + String(e), "error"); }
   });
   api.on("tool_call", (_event, ctx) => {
     if (!owns(ctx)) return { block: true,

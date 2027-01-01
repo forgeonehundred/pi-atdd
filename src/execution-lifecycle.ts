@@ -16,6 +16,8 @@ export type ExecutionBinding = Readonly<{
   modelId: string;
   generation: number;
   ownerToken: string;
+  /** Absent only on pre-TOO-29 leases; those retain cwd-based checkpoint behavior. */
+  repoRoot?: string;
 }>;
 
 export type SeatLeaseObservation = Readonly<Pick<ExecutionBinding,
