@@ -12,7 +12,7 @@ import {
   withSeatFence, type SeatRuntimeConfig,
 } from "./execution-seat.ts";
 import type { ExecutionCheckpoint } from "./execution-lifecycle.ts";
-import { ensureKey, foldAll, operational, readLaunchConfig, verifyAuthentic, type AttentionItem, type SignedEvent } from "./attention.ts";
+import { ensureKey, foldAll, operational, raiseAttentionItem, readLaunchConfig, verifyAuthentic, type AttentionItem, type SignedEvent } from "./attention.ts";
 import { existsSync, readFileSync } from "node:fs";
 
 type Ctx = {
@@ -72,6 +72,7 @@ export function registerSeatExecution(pi: ExtensionAPI, env: NodeJS.ProcessEnv =
   let current = configured;
   // Set only by a launcher-requested recovery. Tools stay blocked until the next prompt delivers it.
   let awaitingTurnEnd: string[] | undefined;
+  let checkpointRefusal: string | undefined;
   let recovery: { pendingIds: string[]; closedSinceCheckpoint: string[]; acceptance: string;
     grant: string; delivered: boolean } | undefined;
   const recoveryNotice = (): string => {
@@ -139,6 +140,25 @@ export function registerSeatExecution(pi: ExtensionAPI, env: NodeJS.ProcessEnv =
     if (!owns(x)) throw new Error("successor seat lease verification failed");
   };
 
+  const surfaceCheckpointProblem = (ctx: Ctx, cause: string): void => {
+    const summary = "ATDD seat checkpoint could not be verified: " + cause.slice(0, 190);
+    try {
+      const attention = readLaunchConfig(env);
+      const route = attention?.route;
+      if (!attention || route?.role !== "worker" || route.projectId !== current.binding.projectId ||
+          route.taskId !== current.binding.taskId || route.coachAddress !== current.binding.coachAddress ||
+          route.executionId !== current.binding.executionId)
+        throw new Error("attention route is not configured for this task seat");
+      const result = raiseAttentionItem({ type: "intervention", summary,
+        ...( /^[A-Z][A-Z0-9]*-\d+$/.test(current.binding.taskId) ? { issue: current.binding.taskId } : {}) }, attention, new Date());
+      if (!result.duplicate) ctx.ui.notify("ATDD checkpoint failure raised to " + current.binding.coachAddress, "error");
+    } catch (error) {
+      checkpointRefusal = "ATDD seat checkpoint is unavailable and no attention item could be delivered to " +
+        current.binding.coachAddress + ": " + String(error);
+      ctx.ui.notify(checkpointRefusal, "error");
+    }
+  };
+
   api.on("session_start", (_event, ctx) => {
     if (!isContext(ctx) || !ctx.isProjectTrusted()) return;
     try {
@@ -193,12 +213,15 @@ export function registerSeatExecution(pi: ExtensionAPI, env: NodeJS.ProcessEnv =
     if (!isContext(ctx) || !owns(ctx)) return;
     try {
       const attention = snapshotAttention();
-      if (attention.state !== "verified")
-        throw new Error("pending attention cannot be verified for checkpoint");
+      if (attention.state !== "verified") {
+        surfaceCheckpointProblem(ctx, "attention state is unknown");
+        return;
+      }
       recordSeatCheckpoint(current, ctx.sessionManager.getSessionId(), ctx.cwd, attention);
-    } catch (e) { ctx.ui.notify("ATDD seat checkpoint FAILED; recovery point is not verified: " + String(e), "error"); }
+    } catch (e) { surfaceCheckpointProblem(ctx, String(e)); }
   });
   api.on("tool_call", (_event, ctx) => {
+    if (checkpointRefusal) return { block: true, reason: checkpointRefusal };
     if (!owns(ctx)) return { block: true,
       reason: "ATDD execution seat is unowned, untrusted or superseded. The launcher must restore the current lease." };
     if (recovery && !recovery.delivered) return { block: true,

@@ -454,6 +454,24 @@ export function appendSpool(path: string, ev: SignedEvent): void {
   appendFileSync(path, (torn ? "\n" : "") + JSON.stringify(ev) + "\n");
 }
 
+/** Raise a routed worker item through the authenticated spool, deduplicating an open cause. */
+export function raiseAttentionItem(input: Record<string, unknown>, cfg: LaunchConfig, now: Date):
+  { item: AttentionItem; duplicate: boolean } {
+  if (cfg.role !== "worker" || cfg.route?.role !== "worker")
+    throw new Error("a routed worker attention configuration is required");
+  return withAttentionLock(cfg.spool, () => {
+    const key = ensureKey(cfg.keyPath);
+    const raised = newItem(input, cfg, now);
+    const existing = [...fold(readSpool(cfg.spool, cfg, key).events, now).values()].find(item =>
+      item.type === raised.type && item.issue === raised.issue &&
+      item.summary.toLowerCase().replace(/\s+/g, " ").trim() === raised.summary.toLowerCase().replace(/\s+/g, " ").trim() &&
+      item.route?.taskId === raised.route?.taskId && item.route?.coachAddress === raised.route?.coachAddress);
+    if (existing) return { item: existing, duplicate: true };
+    appendSpool(cfg.spool, signEvent({ event: "raised", item: raised }, key));
+    return { item: raised, duplicate: false };
+  });
+}
+
 /**
  * One writer at a time for spool state transitions. Locks are not stolen on a
  * timeout: a crash leaves a diagnosable recovery obligation, never two owners.

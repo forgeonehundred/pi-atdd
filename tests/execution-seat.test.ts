@@ -84,7 +84,7 @@ test("TOO-29 Acceptance-03: a legacy lease without a repository root keeps cwd c
   } finally { w.cleanup(); }
 });
 
-test("TOO-29 Acceptance-02: checkpoint failure is surfaced as an error, not a warning", () => {
+test("TOO-29 Acceptance-02: checkpoint failure without an attention route is refused", () => {
   const w = world();
   try {
     bootstrapSeat(w.config);
@@ -93,7 +93,7 @@ test("TOO-29 Acceptance-02: checkpoint failure is surfaced as an error, not a wa
     call("turn_end", { ...ctxFor(w.repo, "session-a"), ui: { notify: (message: string, level: string) => {
       messages.push(level + ":" + message);
     } } });
-    assert.ok(messages.some(message => message.startsWith("error:ATDD seat checkpoint FAILED")), messages.join("\n"));
+    assert.ok(messages.some(message => message.startsWith("error:ATDD seat checkpoint is unavailable and no attention item could be delivered")), messages.join("\n"));
   } finally { w.cleanup(); }
 });
 

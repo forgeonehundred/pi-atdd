@@ -5,13 +5,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { registerAttentionStrip } from "../src/attention-strip.ts";
 import { bootstrapSeat, executionConfigFromEnv, readSeatCheckpoint, readSeatLease } from "../src/execution-seat.ts";
-import { appendSpool, ensureKey, newItem, readLaunchConfig, signEvent } from "../src/attention.ts";
+import { appendSpool, ensureKey, foldAll, newItem, readLaunchConfig, readSpool, signEvent } from "../src/attention.ts";
 import { registerSeatExecution } from "../src/execution-pi.ts";
 import { isKickoff, kickoffText } from "../src/context-handoff.ts";
 
@@ -149,6 +149,69 @@ test("PLT-125 A02: a stale or foreign session writes no mid-run checkpoint", () 
     const call = hooks(w.env);
     call("turn_end", ctxFor(w.repo, "intruder"));
     assert.throws(() => readSeatCheckpoint(w.config.checkpointDir, "run-a"), /no verified checkpoint/);
+  } finally { w.cleanup(); }
+});
+
+// TOO-29 Acceptance-02 follow-up: settled-turn checkpoint failures must route a real item to the accountable Coach.
+const routedSeatEnv = (w: ReturnType<typeof seatWorld>): NodeJS.ProcessEnv => ({ ...w.env,
+  PI_ATDD_ATTENTION_ROLE: "worker", PI_ATDD_ATTENTION_PROFILE: "forge", PI_ATDD_ATTENTION_IDENTITY: "worker.too-29-attention-gap@pi-atdd",
+  PI_ATDD_ATTENTION_PROJECT_ID: w.config.binding.projectId, PI_ATDD_ATTENTION_TASK_ID: w.config.binding.taskId,
+  PI_ATDD_ATTENTION_COACH_ADDRESS: w.config.binding.coachAddress, PI_ATDD_ATTENTION_EXECUTION_ID: w.config.binding.executionId,
+});
+const coachAttention = (env: NodeJS.ProcessEnv) => readLaunchConfig({
+  ...env, PI_ATDD_ATTENTION_ROLE: "coach", PI_ATDD_ATTENTION_IDENTITY: "coach:forge/pi-atdd",
+})!;
+
+test("TOO-29 Acceptance-02: missing repository raises one routed attention item across settled turns", () => {
+  const w = seatWorld();
+  try {
+    bootstrapSeat(w.config);
+    const env = routedSeatEnv(w);
+    const call = hooks(env);
+    const noRepo = join(w.root, "not-a-repository");
+    mkdirSync(noRepo);
+    call("turn_end", ctxFor(noRepo, "session-a"));
+    call("turn_end", ctxFor(noRepo, "session-a"));
+    const cfg = coachAttention(env);
+    const events = readSpool(cfg.spool, cfg, ensureKey(cfg.keyPath)).events;
+    const items = [...foldAll(events).values()];
+    assert.equal(items.length, 1, "the same checkpoint cause is surfaced once");
+    assert.match(items[0].summary, /checkpoint/i);
+    assert.equal(items[0].route?.coachAddress, w.config.binding.coachAddress);
+    assert.equal(items[0].route?.taskId, w.config.binding.taskId);
+  } finally { w.cleanup(); }
+});
+
+test("TOO-29 Acceptance-02: no attention route blocks the next tool call when a checkpoint cannot be written", () => {
+  const w = seatWorld();
+  try {
+    bootstrapSeat(w.config);
+    const call = hooks(w.env);
+    const noRepo = join(w.root, "not-a-repository");
+    mkdirSync(noRepo);
+    call("turn_end", ctxFor(noRepo, "session-a"));
+    const [refusal] = call("tool_call", ctxFor(w.repo, "session-a"));
+    assert.equal(refusal?.block, true);
+    assert.match(refusal.reason, /checkpoint is unavailable/i);
+  } finally { w.cleanup(); }
+});
+
+test("TOO-29 Acceptance-02: unknown attention state raises one routed attention item across settled turns", () => {
+  const w = seatWorld();
+  try {
+    bootstrapSeat(w.config);
+    const env = routedSeatEnv(w);
+    const cfg = coachAttention(env);
+    mkdirSync(dirname(cfg.spool), { recursive: true });
+    writeFileSync(cfg.spool, "{torn", "utf8");
+    const call = hooks(env);
+    call("turn_end", ctxFor(w.repo, "session-a"));
+    call("turn_end", ctxFor(w.repo, "session-a"));
+    const events = readSpool(cfg.spool, cfg, ensureKey(cfg.keyPath)).events;
+    const items = [...foldAll(events).values()];
+    assert.equal(items.length, 1, "unknown attention state is surfaced once");
+    assert.match(items[0].summary, /attention.*unknown/i);
+    assert.equal(items[0].route?.coachAddress, w.config.binding.coachAddress);
   } finally { w.cleanup(); }
 });
 
